@@ -174,8 +174,12 @@ function drawRoad(t) {
   // horizon
   ctx.strokeStyle = col(.18, m); ctx.beginPath(); ctx.moveTo(0, H * HORIZON); ctx.lineTo(W, H * HORIZON); ctx.stroke();
 }
+const layer = document.createElement('canvas'); layer.width = W; layer.height = H;
+const lctx = layer.getContext('2d');
+const ARROW_OPACITY = 0.75;
 function drawArrow(arrow, t) {
-  const m = S.mono, ctx = bctx, lift = 0.04 + 0.05 * Math.sin(t * 2.4);
+  // Draw opaque into an offscreen layer, then composite once at 75%: overlapping faces never show through each other.
+  const m = S.mono, ctx = lctx, lift = 0.04 + 0.05 * Math.sin(t * 2.4);
   const top = m ? '#3ae958' : '#6fd6ff', wall = m ? '#17802b' : '#2a7fa6';
   const group = (list, fill, sort) => {
     const tris = [];
@@ -191,8 +195,10 @@ function drawArrow(arrow, t) {
       ctx.fill(); ctx.stroke();
     }
   };
+  ctx.clearRect(0, 0, W, H);
   group(arrow.walls, wall, true);   // side walls first (far to near), then the flat top
   group(arrow.tops, top, false);
+  bctx.save(); bctx.globalAlpha = ARROW_OPACITY; bctx.drawImage(layer, 0, 0); bctx.restore();
 }
 function drawHud(eff) {
   const ctx = bctx, m = S.mono, c = col(1, m), c72 = col(.72, m), c48 = col(.48, m);
