@@ -44,3 +44,16 @@ Physical glasses are not connected and actual walking GPS has not been tested. T
 - `web/rokid-live.html`: real-data browser view; `web/rokid.html`: motion-only demo.
 
 Run from this folder: `npm ci`, `npm run example:server`, `npm test`, `npm run typecheck`, and `npm run example:pack -- familiar.aix`. Configure your own ignored `.env` and `configuration.local.js`; credentials are not committed. The included AIX contains the temporary HTTPS server URL, which must be replaced and repackaged for permanent deployment.
+
+
+## Automatic rain watch — Studio 1.0.11
+
+Latest package: `releases/familiar-rain-watch.aix`.
+
+The paired native home automatically checks location and forecast on activation and every 10 minutes while visible. The real-data browser view uses the same monitor. No Weather button is required. A fresh upcoming hourly forecast within 60 minutes, probability >=60%, and positive rain amount triggers a nine-second umbrella approach, English advisory and retreat. This is a probabilistic hourly forecast, not an exact rain-onset detector. The ordinary companion remains available after the alert scene ends.
+
+Repeated alerts for the same forecast hour are suppressed, with a minimum one-hour cooldown for different events. Only the last event timestamp and alert time are stored locally; no location history is added. Navigation continues under the separate rain scene. Hiding/unloading the page cancels monitoring and requests, clears the notice and ignores late results. A denied location permission produces a status instead of a fake forecast. This does not run over the Rokid system home, in a closed app, or on the separate voice-call page. It does not speak the alert aloud.
+
+Validation: 155 tests passed, typecheck and AIX packaging passed. Studio 1.0.11 was paired and automatically displayed `Rain watch on · no rain alert` without pressing Weather, using live weather at a public simulated Seoul position. Rain detection/deduplication/cancellation were verified with injected test forecasts; no actual imminent rain existed at that test position, and physical glasses remain unverified. The existing rain choreography is shared with the preview and native app.
+
+Development: `shared/rain-watch.js` owns polling and eligibility, `shared/travel.js` supplies upcoming rain metadata, and `pages/home/index.ink` owns the temporary rain scene. Keep forecasts real in the live service; use injected providers in tests for rainy conditions.

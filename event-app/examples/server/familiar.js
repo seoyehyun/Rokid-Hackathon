@@ -197,6 +197,7 @@ export function createFamiliarHandler(store, { root, mode = 'LIVE' } = {}) {
           '/shared/scenes.js': 'shared/scenes.js',
           '/shared/travel.js': 'shared/travel.js',
           '/shared/live-home.js': 'shared/live-home.js',
+          '/shared/rain-watch.js': 'shared/rain-watch.js',
           '/reference-studio': 'web/reference-studio.html',
         };
         if (!files[p]) fail(404, 'Not found');
