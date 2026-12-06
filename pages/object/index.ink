@@ -32,7 +32,7 @@
     data: {
       ...presentCall({}, false, {}, configuration.provider),
       copy,
-      petName: defaultPet.name, visitorName: '', pairCode: '', syncStatus: 'Connecting profile…', petWidth: 448, petHeight: 190,
+      petName: defaultPet.name, visitorName: '', pairCode: '', syncStatus: 'Connecting profile…', petWidth: 120, petHeight: 104,
       photoFirstTrial: configuration.photoFirstTrial === true,
       inkCamera: configuration.cameraCapture === 'ink-camera' && !configuration.photoFirstTrial,
       cameraOpen: false,
@@ -43,8 +43,8 @@
       speakerMuted: false,
       clock: '00:00',
       orbColor: 'default',
-      objectHint: configuration.localTools ? 'Start, then ask: What is this?' : 'Off: set localTools to true',
-      focusStyle: '', focusLabel: '', focusPoly: false, focusW: 480, focusH: 352, labelStyle: '', petPos: '',
+      localToolsOn: configuration.localTools === true,
+      focusStyle: '', focusLabel: '', focusPoly: false, focusW: 480, focusH: 352, labelStyle: '', petPos: 'left:348px;top:12px;',
       pressed: '',
       captionSpeaker: '',
       captionLines: [],
@@ -231,7 +231,11 @@
       // Shared low-poly character with ASCII fallback; redrawn at ~11 fps while the page is visible.
       const w = typeof window !== 'undefined' ? window.innerWidth : this.windowInfo?.windowWidth;
       const h = typeof window !== 'undefined' ? window.innerHeight : this.windowInfo?.windowHeight;
-      this.setData({petWidth:Math.max(160,(w || 480)-32),petHeight:Math.max(100,Math.min(210,(h || 352)-142))});
+      // The character rests small in the top-right corner until the wearer asks about an object.
+      this.petHome = { x: Math.max(0, (w || 480) - this.data.petWidth - 12), y: 12 };
+      this.setData({ petPos: `left:${this.petHome.x}px;top:${this.petHome.y}px;` });
+      // No buttons on this page: the call starts by itself so the wearer can just ask.
+      setTimeout(() => { if (!this.unloaded && !this.data.active) void this.connect(); }, 600);
       this.petStart = Date.now();
       this.petMood = moodFor('idle');
       this.petTimer = setInterval(() => this.drawPet(), 90);
@@ -250,7 +254,8 @@
       const height = Math.round(Math.min(1 - py, box.height + 2 * padY) * H);
       const reach = 56; // pet half-size, so it stands beside the box instead of covering it
       const side = left - reach >= 16 ? left - reach : Math.min(W - reach, left + width + reach);
-      const homeX = 16 + this.data.petWidth / 2, homeY = 59 + this.data.petHeight / 2;
+      const home = this.petHome || { x: 348, y: 12 };
+      const homeX = home.x + this.data.petWidth / 2, homeY = home.y + this.data.petHeight / 2;
       this.petTarget = {
         x: Math.max(-homeX + reach, Math.min(side - homeX, W - reach - homeX)),
         y: Math.max(-homeY + reach, Math.min(top + height / 2 - homeY, H - reach - homeY)),
@@ -370,7 +375,8 @@
       off.x += (goal.x - off.x) * k; off.y += (goal.y - off.y) * k;
       if (Math.abs(off.x - (this.petShown?.x ?? 0)) > 1 || Math.abs(off.y - (this.petShown?.y ?? 0)) > 1) {
         this.petShown = { x: off.x, y: off.y };
-        this.setData({ petPos: `left:${Math.round(16 + off.x)}px;top:${Math.round(59 + off.y)}px;` });
+        const home = this.petHome || { x: 348, y: 12 };
+        this.setData({ petPos: `left:${Math.round(home.x + off.x)}px;top:${Math.round(home.y + off.y)}px;` });
       }
       this.pose=blend(this.pose,motion(phase,t,this.petSpeech || 0,this.petProfile?.behavior?.energy ?? .5),1-Math.exp(-dt*12));
       try {
@@ -728,6 +734,12 @@
       }, 220);
     },
     // The primary button also serves clients that bind the SDK’s original action.
+    // Tapping the lens retries only when the call is not running.
+    tapScreen() {
+      if (this.unloaded || this.data.closing || this.data.active || this.data.busy) return;
+      if (Date.now() < this.nextStartAt) return;
+      void this.connect();
+    },
     activateOrb() {
       if (this.data.canControl && this.data.photoReady) {
         this.activatePhotoControl();
@@ -774,99 +786,14 @@
 </script>
 <page>
   <view ink:if="{{closing}}" class="screen closing-screen"><text class="prompt">Closing…</text></view>
-  <view ink:else class="screen tone-{{orbColor}}" bindtap="activateSelection">
-    <canvas id="pet" class="pet {{(readingCaptions || cameraOpen) ? 'pet-hidden' : ''}}" width="{{petWidth}}" height="{{petHeight}}" style="width: {{petWidth}}px; height: {{petHeight}}px; {{petPos}}"></canvas>
+  <view ink:else class="screen" bindtap="tapScreen">
+    <canvas id="pet" class="pet {{cameraOpen ? 'pet-hidden' : ''}}" width="{{petWidth}}" height="{{petHeight}}" style="width: {{petWidth}}px; height: {{petHeight}}px; {{petPos}}"></canvas>
     <canvas ink:if="{{focusPoly && !cameraOpen}}" id="focus" class="focus-canvas" width="{{focusW}}" height="{{focusH}}" style="width: {{focusW}}px; height: {{focusH}}px;"></canvas>
     <view ink:if="{{focusStyle && !focusPoly && !cameraOpen}}" class="focus-box" style="{{focusStyle}}"></view>
     <text ink:if="{{focusStyle && !cameraOpen}}" class="focus-label" style="{{labelStyle}}">{{focusLabel}}</text>
-    <view ink:if="{{!active && !reviewAfterCall}}" class="home-heading">
-      <view class="home-title">
-        <text class="name">Object guide</text>
-        <text class="state">{{objectHint}}</text>
-      </view>
-      <text class="version">FAMILIAR</text>
-    </view>
-    <view ink:else class="header">
-      <text ink:if="{{!cameraOpen && active && photoStatus}}" class="state">{{photoStatus}}</text>
-      <text ink:else class="speaker">{{!cameraOpen && captionPage && (canControl || reviewAfterCall) ? (captionSpeaker === 'user' ? 'You' : copy.name) : copy.name}}</text>
-      <text ink:if="{{!cameraOpen && !readingCaptions && !photoStatus && ((canControl && photoReady) || reviewAfterCall)}}" class="hint">Swipe to select</text>
-      <view class="agent-state">
-        <text class="state">{{title}}</text>
-      </view>
-    </view>
-
-    <view class="body {{readingCaptions ? 'caption-body' : ''}}">
-      <view ink:if="{{cameraOpen}}" class="camera-preview"></view>
-      <view ink:elif="{{readingCaptions && captionPage}}" class="reader">
-        <text ink:for="{{captionLines}}" class="caption-line">{{item}}</text>
-      </view>
-      <view ink:elif="{{pairCode && !active}}" class="pairing"><text class="pair-code">Pair · {{pairCode}}</text><text class="state">Enter this code on your phone</text></view>
-      <view ink:elif="{{!active && phase !== 'failed' && !photoStatus}}" class="pairing"><text class="prompt">Your little companion.</text><text class="state">{{syncStatus}}</text></view>
-      <text ink:elif="{{readingCaptions}}" class="prompt">Waiting for captions…</text>
-      <text ink:elif="{{!active && photoStatus}}" class="prompt">{{photoStatus}}</text>
-      <text ink:elif="{{canControl && captionStatus === 'Captions unavailable'}}" class="prompt">{{copy.transcriptFailed}}</text>
-      <text ink:else class="prompt">{{photoFirstTrial && !active && phase !== 'failed' ? 'Take one photo before starting voice.' : hint}}</text>
-    </view>
-
-    <view ink:if="{{cameraOpen}}" class="controls call-footer">
-      <text>Taking photo…</text>
-      <text class="hint">Double-tap to exit</text>
-    </view>
-    <view ink:elif="{{readingCaptions}}" class="controls call-footer">
-      <view class="action" catchtap="activateSelection">
-        <text class="cursor">&gt;</text>
-        <text class="action-label">{{active ? 'Back to live' : 'Back'}}</text>
-      </view>
-      <view class="page-info">
-        <text class="hint">Swipe to read</text>
-        <text ink:if="{{captionPage}}" class="page-number">{{captionPage}} / {{captionTotal}}</text>
-      </view>
-      <text class="hint">Double-tap to exit</text>
-    </view>
-    <view ink:elif="{{(canControl && photoReady) || (reviewAfterCall && !active)}}" class="controls call-footer">
-      <view class="action-strip">
-        <view ink:if="{{active}}" class="action" catchtap="selectPhoto">
-          <text class="cursor">{{controlFocus === 'photo' ? '>' : ''}}</text>
-          <text class="action-label">{{canResume || speakerMuted ? 'Resume sound' : 'Take photo'}}</text>
-        </view>
-        <view ink:else class="action" catchtap="selectStart">
-          <text class="cursor">{{controlFocus === 'start' ? '>' : ''}}</text>
-          <text class="action-label">{{copy.restart}}</text>
-        </view>
-        <view class="action" catchtap="selectCaptions">
-          <text class="cursor">{{controlFocus === 'captions' ? '>' : ''}}</text>
-          <text class="action-label">Captions</text>
-        </view>
-        <view ink:if="{{active}}" class="action" catchtap="selectEnd">
-          <text class="cursor">{{controlFocus === 'end' ? '>' : ''}}</text>
-          <text class="action-label">{{copy.end}}</text>
-        </view>
-      </view>
-      <text class="hint">Double-tap to exit</text>
-    </view>
-    <view ink:elif="{{active}}" class="controls">
-      <view ink:if="{{canControl}}" class="action" catchtap="selectVoiceMic">
-        <text class="cursor">{{voiceFocus === 'microphone' ? '>' : ''}}</text>
-        <text class="action-label">{{micSuppressed ? copy.suppressed : micMuted ? copy.unmute : copy.mute}}</text>
-      </view>
-      <view class="action" catchtap="selectVoiceEnd">
-        <text class="cursor">{{voiceFocus === 'end' ? '>' : ''}}</text>
-        <text class="action-label">{{phase === 'connecting' ? copy.cancel : copy.end}}</text>
-      </view>
-      <view ink:if="{{canControl}}" class="action" catchtap="selectVoiceSound">
-        <text class="cursor">{{voiceFocus === 'sound' ? '>' : ''}}</text>
-        <text class="action-label">{{canResume ? copy.resume : speakerMuted ? copy.soundOn : copy.sound}}</text>
-      </view>
-      <text class="hint exit-hint">Double-tap to exit</text>
-    </view>
-    <view ink:else class="controls call-footer">
-      <view class="action" catchtap="activateOrb">
-        <text class="cursor">&gt;</text>
-        <text class="action-label">{{photoFirstTrial ? trialStartLabel : phase === 'failed' ? copy.retry : phase === 'stopped' ? copy.restart : copy.start}}</text>
-      </view>
-      <view class="action" catchtap="previewRain"><text class="action-label">Rain demo</text></view>
-      <text class="hint">Double-tap to exit</text>
-    </view>
+    <text ink:if="{{pairCode && !active}}" class="status">Pair · {{pairCode}} · enter this code on your phone</text>
+    <text ink:elif="{{!localToolsOn}}" class="status">Object guide is off: set localTools to true</text>
+    <text ink:elif="{{phase === 'failed'}}" class="status">{{title}} · tap to retry</text>
   </view>
 </page>
 <style>
@@ -911,6 +838,7 @@
   .pet { position: absolute; left: 16px; top: 59px; }
   .focus-box { position: absolute; box-sizing: border-box; border-width: 2px; border-style: solid; border-color: #40ff5e; border-radius: 8px; }
   .focus-canvas { position: absolute; left: 0; top: 0; }
+  .status { position: absolute; left: 16px; top: 12px; width: 320px; font-size: 14px; line-height: 18px; color: var(--color-text-secondary); }
   .focus-label { position: absolute; font-size: 14px; line-height: 18px; color: #40ff5e; }
   .pet-hidden { display: none; }
   .body { justify-content: flex-end; padding-bottom: 10px; }
