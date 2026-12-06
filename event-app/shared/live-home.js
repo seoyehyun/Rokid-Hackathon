@@ -1,11 +1,12 @@
 import { routeProgress, destination } from './travel.js';
-export function createLiveHome({ api, geo, onUpdate, now = Date.now }) {
+export function createLiveHome({ api, geo, maps, onUpdate, now = Date.now }) {
   let generation = 0,
     watch = null,
     controller = null,
     route = null,
     lastReroute = 0,
-    mode = 'home';
+    mode = 'home',
+    sys = null;
   const emit = (p) => onUpdate(p);
   function stop() {
     generation++;
@@ -17,6 +18,65 @@ export function createLiveHome({ api, geo, onUpdate, now = Date.now }) {
       route = null;
     }
     route = null;
+    detachSystem();
+  }
+  // Leaving the screen only stops listening: the system keeps guiding (page changes do not end it).
+  function detachSystem() {
+    if (sys) sys.off();
+    sys = null;
+  }
+  const FINISH = {
+    arrived: { message: 'You have arrived at Sports Complex Station.', scene: 'arrived' },
+    user: { message: 'Navigation ended.' },
+    requested: { message: 'Navigation ended.' },
+    interrupted: { message: 'Navigation was interrupted.', error: true },
+    error: { message: 'Navigation stopped because of an error.', error: true },
+  };
+  function watchSystem(session, id) {
+    const finish = (r) => {
+      if (id !== generation || sys?.session !== session) return;
+      const f = FINISH[r?.reason] || { message: 'Navigation ended.' };
+      detachSystem();
+      emit({
+        busy: false,
+        error: !!f.error,
+        message: f.message,
+        arrow: f.scene ? '◎' : '',
+        detail: 'System navigation',
+        scene: f.scene ? { kind: f.scene, start: now(), message: f.message } : null,
+      });
+    };
+    const change = () => {
+      if (id !== generation) return;
+      emit({ busy: false, error: false, message: 'Following the system walking route.', detail: `System navigation · ${session.state ?? 'active'}`, arrow: '↑' });
+    };
+    session.addEventListener?.('statechange', change);
+    session.finished?.then(finish, (e) => finish({ reason: 'error', error: e }));
+    sys = {
+      session,
+      off: () => session.removeEventListener?.('statechange', change),
+    };
+    change();
+  }
+  async function systemNavigate(id) {
+    // Only one navigation session can exist; a second press ends the active one.
+    const current = maps.currentSession;
+    if (current && sys?.session === current) {
+      await current.end();
+      return true;
+    }
+    const caps = await maps.getCapabilities();
+    if (!caps?.supported || !(caps.travelModes || []).includes('walking')) return false;
+    if (id !== generation) return true;
+    const session =
+      current ||
+      (await maps.navigate({
+        destination: { type: 'address', address: destination.address },
+        travelMode: 'walking',
+      }));
+    if (id !== generation) return true;
+    watchSystem(session, id);
+    return true;
   }
   function location() {
     return new Promise((resolve, reject) => {
@@ -98,6 +158,32 @@ export function createLiveHome({ api, geo, onUpdate, now = Date.now }) {
       }
     },
     async navigate() {
+      if (maps) {
+        const ending = sys && maps.currentSession === sys.session;
+        if (!ending) stop();
+        mode = 'navigation';
+        const id = generation;
+        emit({
+          mode,
+          busy: true,
+          error: false,
+          title: destination.name,
+          message: ending ? 'Ending navigation…' : 'Starting system navigation…',
+          detail: 'System navigation',
+          scene: null,
+          arrow: '',
+        });
+        try {
+          if (await systemNavigate(id)) return;
+        } catch (e) {
+          // Unsupported region or rejected destination: fall back to the app's own walking route.
+          if (id !== generation) return;
+        }
+        if (id !== generation) return;
+      }
+      return this.osmNavigate();
+    },
+    async osmNavigate() {
       stop();
       mode = 'navigation';
       const id = generation;

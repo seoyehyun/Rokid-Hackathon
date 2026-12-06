@@ -133,3 +133,73 @@ test('leaving the home cancels pending operations and releases GPS watch', async
   app.stop();
   assert.equal(cleared, 1);
 });
+
+function fakeMaps({ supported = true, modes = ['walking'], reject = false } = {}) {
+  const listeners = {};
+  let finish;
+  const finished = new Promise((r) => (finish = r));
+  const session = {
+    state: 'navigating',
+    addEventListener: (n, f) => (listeners[n] = f),
+    removeEventListener: (n) => delete listeners[n],
+    finished,
+    end: async () => finish({ reason: 'requested' }),
+  };
+  const calls = [];
+  const maps = {
+    currentSession: null,
+    getCapabilities: async () => ({ supported, travelModes: modes }),
+    navigate: async (o) => {
+      calls.push(o);
+      if (reject) throw Object.assign(Error('nope'), { reason: 'unsupported' });
+      maps.currentSession = session;
+      return session;
+    },
+  };
+  return { maps, session, calls, finish, listeners };
+}
+
+test('system navigation starts a walking session to the fixed destination', async () => {
+  const f = fakeMaps();
+  const updates = [];
+  const app = createLiveHome({ maps: f.maps, geo: {}, api: async () => assert.fail('no OSM'), onUpdate: (p) => updates.push(p) });
+  await app.navigate();
+  assert.deepEqual(f.calls[0], {
+    destination: { type: 'address', address: 'Sports Complex Station, Olympic-ro, Songpa-gu, Seoul' },
+    travelMode: 'walking',
+  });
+  assert.match(updates.at(-1).detail, /System navigation/);
+  f.finish({ reason: 'arrived' });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(updates.at(-1).scene.kind, 'arrived');
+});
+
+test('system navigation falls back to the OSM route when unsupported or rejected', async () => {
+  for (const opts of [{ supported: false }, { modes: ['driving'] }, { reject: true }]) {
+    const f = fakeMaps(opts);
+    let routed = 0;
+    const geo = {
+      getCurrentPosition: (ok) => ok({ coords: { ...origin, accuracy: 5 }, timestamp: now }),
+      watchPosition: () => 1,
+      clearWatch() {},
+    };
+    const app = createLiveHome({ maps: f.maps, geo, now: () => now, api: async () => { routed++; return route; }, onUpdate() {} });
+    await app.navigate();
+    app.stop();
+    assert.equal(routed, 1);
+    assert.equal(f.calls.length, opts.reject ? 1 : 0);
+  }
+});
+
+test('pressing navigation again ends the active system session and leaving keeps it running', async () => {
+  const f = fakeMaps();
+  const updates = [];
+  const app = createLiveHome({ maps: f.maps, geo: {}, api: async () => route, onUpdate: (p) => updates.push(p) });
+  await app.navigate();
+  app.stop();
+  assert.equal(Object.keys(f.listeners).length, 0);
+  assert.ok(f.maps.currentSession);
+  const app2 = createLiveHome({ maps: f.maps, geo: {}, api: async () => route, onUpdate: (p) => updates.push(p) });
+  await app2.navigate();
+  assert.equal(f.calls.length, 1);
+});
