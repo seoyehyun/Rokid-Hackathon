@@ -209,10 +209,10 @@ export function along(path, s) {
 // Companion timeline: hover/wave -> fly out along the arrow and leave the screen -> return from the
 // side it left to a small top corner (top-left for left turns/U-turns, else top-right) -> float
 // there -> fly again. When the guidance is "arrived" it never flies: it stands on the ring.
-export const HOV = 1,
-  FLY = 3.2,
-  OFF = 0.8,
-  RET = 3,
+export const HOV = 1.2,
+  FLY = 6,
+  OFF = 1,
+  RET = 4.5,
   IDLE = 6,
   CYC = HOV + FLY + OFF + RET + IDLE;
 const ease = (x) => {
@@ -257,11 +257,11 @@ export function catPose(arrow, el, { W, H, camera, loop = true }) {
     p = cyc === 0 ? s0 : mixS(rest(), s0, ease(local / HOV));
   } else if (local < HOV + FLY) {
     const u = (local - HOV) / FLY,
-      a = along(path, Math.pow(u, 1.7) * (total + 60)),
+      a = along(path, Math.pow(u, 1.45) * (total + 60)),
       join = ease(u * 4);
     p = camera.project([
       S0[0] + (a.x - S0[0]) * join,
-      S0[1] + 0.35 * Math.min(1, u * 2),
+      S0[1] + 0.35 * Math.min(1, u * 2) + 0.06 * Math.sin(u * 14) * (1 - u),
       S0[2] + (a.z - S0[2]) * join,
     ]);
     yaw = (Math.PI + 0.5 * a.tx) * ease(u * 3);
@@ -270,7 +270,7 @@ export function catPose(arrow, el, { W, H, camera, loop = true }) {
     return null;
   } else if (local < HOV + FLY + OFF + RET) {
     const u = (local - HOV - FLY - OFF) / RET,
-      k = 1 - Math.pow(1 - u, 2.2);
+      k = 1 - Math.pow(1 - u, 1.8);
     p = mixS(camera.project([far.x, 1.4, far.z]), rest(), k);
     yaw = Math.PI * (1 - ease((u - 0.45) / 0.55));
     state = 'running';
