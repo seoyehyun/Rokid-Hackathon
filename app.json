@@ -1,6 +1,16 @@
 {
-  "pages": ["pages/call/index"],
-  "permissions": ["RECORD_AUDIO", "CAMERA", "INTERNET"],
+  "pages": [
+    "pages/home/index",
+    "pages/call/index"
+  ],
+  "permissions": [
+    "CAMERA",
+    "GEOLOCATION",
+    "INTERNET",
+    "RECORD_AUDIO"
+  ],
   "lifetime": "scene",
-  "window": { "backgroundColor": "#000000" }
+  "window": {
+    "backgroundColor": "#000000"
+  }
 }

@@ -612,7 +612,6 @@
     <canvas id="pet" class="pet {{(readingCaptions || cameraOpen || captionPage) ? 'pet-hidden' : ''}}" width="448" height="216"></canvas>
     <view ink:if="{{!active && !reviewAfterCall}}" class="home-heading">
       <view class="home-title">
-        <text class="name">{{copy.name}}</text>
         <text class="state">{{title}}</text>
       </view>
       <text class="version">1.0.18</text>
