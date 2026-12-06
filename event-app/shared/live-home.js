@@ -21,13 +21,13 @@ export function createLiveHome({ api, geo, onUpdate, now = Date.now }) {
   function location() {
     return new Promise((resolve, reject) => {
       if (!geo) {
-        reject(Error('이 기기는 위치 기능을 제공하지 않아요.'));
+        reject(Error('Location is unavailable on this device.'));
         return;
       }
       geo.getCurrentPosition(
         (p) => {
           if (p.coords.accuracy > 70) {
-            reject(Error('위치 오차가 커요. 실외에서 다시 시도해 주세요.'));
+            reject(Error('Location accuracy is low. Try again outdoors.'));
             return;
           }
           resolve(p);
@@ -36,10 +36,10 @@ export function createLiveHome({ api, geo, onUpdate, now = Date.now }) {
           reject(
             Error(
               e.code === 1
-                ? '위치 권한을 허용해 주세요.'
+                ? 'Please allow location access.'
                 : e.code === 3
-                  ? '위치 확인 시간이 초과됐어요.'
-                  : '현재 위치를 확인할 수 없어요.',
+                  ? 'Location request timed out.'
+                  : 'Unable to determine your location.',
             ),
           ),
         { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 },
@@ -59,9 +59,9 @@ export function createLiveHome({ api, geo, onUpdate, now = Date.now }) {
         mode,
         busy: false,
         error: false,
-        title: '어디로 가볼까요?',
-        message: '필요할 때, 냥꾸가 알려줄게요.',
-        detail: '날씨 · 종합운동장역 도보 길안내',
+        title: 'Where shall we go?',
+        message: 'Nyangkku is here to help.',
+        detail: 'Weather · Walk to Sports Complex Station',
         scene: null,
         arrow: '',
       });
@@ -75,9 +75,9 @@ export function createLiveHome({ api, geo, onUpdate, now = Date.now }) {
         mode,
         busy: true,
         error: false,
-        title: '현재 위치 날씨',
-        message: '위치를 확인하고 있어요…',
-        detail: '예보: Open-Meteo · 현재 위치 사용',
+        title: 'Local weather',
+        message: 'Finding your location…',
+        detail: 'Open-Meteo forecast · current location',
         scene: null,
         arrow: '',
       });
@@ -88,9 +88,9 @@ export function createLiveHome({ api, geo, onUpdate, now = Date.now }) {
         if (id !== generation) return;
         emit({
           busy: false,
-          title: `${Math.round(data.temperature)}° · 현재 위치`,
+          title: `${Math.round(data.temperature)}° · Current location`,
           message: data.message,
-          detail: `Open-Meteo · ${new Date(data.observedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} 예보`,
+          detail: 'Open-Meteo · Current forecast',
           scene: { kind: data.rainSoon ? 'rain' : 'sunny', start: now(), message: data.message },
         });
       } catch (e) {
@@ -107,8 +107,8 @@ export function createLiveHome({ api, geo, onUpdate, now = Date.now }) {
         busy: true,
         error: false,
         title: destination.name,
-        message: '도보 경로를 찾고 있어요…',
-        detail: 'OpenStreetMap · 현재 위치 사용',
+        message: 'Finding a walking route…',
+        detail: 'OpenStreetMap · current location',
         scene: null,
         arrow: '',
       });
@@ -124,7 +124,7 @@ export function createLiveHome({ api, geo, onUpdate, now = Date.now }) {
           if (id !== generation || !route) return;
           if (now() - pos.timestamp > 30000) {
             emit({
-              message: '위치 정보가 오래됐어요. 다시 위치를 확인해 주세요.',
+              message: 'Location is out of date. Refresh your position.',
               arrow: '',
               scene: null,
             });
@@ -133,14 +133,19 @@ export function createLiveHome({ api, geo, onUpdate, now = Date.now }) {
           const progress = routeProgress(route, pos);
           if (progress.unreliable) {
             emit({
-              message: '위치 정확도가 낮아요. 잠시 멈춰 위치를 확인해 주세요.',
+              message: 'Low location accuracy. Pause to check your position.',
               arrow: '',
               scene: null,
             });
             return;
           }
           if (progress.offRoute) {
-            emit({ message: '경로를 벗어났어요. 다시 확인 중…', arrow: '', scene: null });
+            emit({
+              busy: false,
+              message: 'Off route. Move to the nearest walking path.',
+              arrow: '',
+              scene: null,
+            });
             if (!routing && now() - lastReroute > 30000) {
               routing = true;
               lastReroute = now();
@@ -167,8 +172,8 @@ export function createLiveHome({ api, geo, onUpdate, now = Date.now }) {
             message: progress.text,
             arrow: progress.arrow,
             detail: progress.arrived
-              ? '도착 · OpenStreetMap'
-              : `${progress.remaining}m 남음 · ${Math.max(1, Math.round(progress.remaining / 1.25 / 60))}분 · OSM`,
+              ? 'Arrived · OpenStreetMap'
+              : `${progress.remaining}m remaining · ${Math.max(1, Math.round(progress.remaining / 1.25 / 60))} min · OSM`,
             ...(changed
               ? {
                   scene: {
@@ -192,7 +197,10 @@ export function createLiveHome({ api, geo, onUpdate, now = Date.now }) {
           (e) => {
             if (id === generation) {
               emit({
-                message: e.code === 1 ? '위치 권한이 해제됐어요.' : '위치 신호를 기다리고 있어요.',
+                message:
+                  e.code === 1
+                    ? 'Location permission was revoked.'
+                    : 'Waiting for a location signal.',
                 arrow: '',
                 scene: null,
               });

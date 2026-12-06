@@ -1,56 +1,58 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>FAMILIAR · 실제 날씨와 길안내</title>
+    <title>FAMILIAR · Live weather and navigation</title>
     <link rel="stylesheet" href="/rokid.css" />
   </head>
   <body>
     <header>
-      <a href="/">← 캐릭터 꾸미기</a><strong>FAMILIAR <span>ON ROKID</span></strong
-      ><span class="badge">실제 데이터 연결</span>
+      <a href="/">← Customize companion</a><strong>FAMILIAR <span>ON ROKID</span></strong
+      ><span class="badge">Live data</span>
     </header>
     <main>
       <div class="device">
-        <div class="hud"><span>FAMILIAR</span><span>냥꾸와 함께</span></div>
+        <div class="hud"><span>FAMILIAR</span><span>With Nyangkku</span></div>
         <div class="home-copy" id="home-copy">
           <p id="clock"></p>
-          <h1 id="headline">어디로 가볼까요?</h1>
-          <p id="description">필요할 때, 냥꾸가 알려줄게요.</p>
+          <h1 id="headline">Where shall we go?</h1>
+          <p id="description">Nyangkku is here to help.</p>
         </div>
         <div class="route" id="route" hidden>
           <span>→</span>
-          <p>다음 길에서 오른쪽으로</p>
-          <small>예시 경로 · 실제 길안내 아님</small>
+          <p>Turn right at the next street</p>
+          <small>Example route · not live navigation</small>
         </div>
         <canvas
           id="scene"
           width="640"
           height="400"
-          aria-label="원본 고양이 캐릭터 냥꾸의 Rokid 화면"
+          aria-label="Nyangkku companion on Rokid"
         ></canvas>
         <div class="bubble" id="bubble" role="status"></div>
         <div class="dock">
-          <button data-scene="home" class="active">⌂<span>홈</span></button
-          ><button data-scene="rain">☂<span>날씨</span></button
-          ><button data-scene="right">➜<span>길안내</span></button
-          ><button data-scene="chat">◌<span>대화</span></button>
+          <button data-scene="home" class="active">⌂<span>Home</span></button
+          ><button data-scene="rain">☂<span>Weather</span></button
+          ><button data-scene="right">➜<span>Navigate</span></button
+          ><button data-scene="chat">◌<span>Talk</span></button>
         </div>
       </div>
       <section class="explanation">
-        <p id="scene-title">냥꾸가 함께 있는 홈</p>
-        <span id="scene-description">날씨·길안내를 눌러 펫의 움직임을 확인해 보세요.</span>
+        <p id="scene-title">Home with Nyangkku</p>
+        <span id="scene-description"
+          >Choose Weather or Navigate to see your companion in motion.</span
+        >
       </section>
       <p class="disclaimer">
-        현재 위치를 Open-Meteo와 FOSSGIS 경로 서비스에 전달하여 날씨와 도보 경로를 조회합니다. 위치
-        권한이 필요하며, 음성 대화는 안경에서 실행합니다.
+        Your location is sent to Open-Meteo and FOSSGIS for weather and walking routes. Location
+        permission is required. Start voice conversations on your glasses.
       </p>
       <p class="disclaimer">
         <a href="https://open-meteo.com/">Weather: Open-Meteo</a> ·
         <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> ·
-        <a href="https://www.openstreetmap.org/fixthemap">지도 수정</a> ·
-        <a href="/rokid.html">동작 미리보기</a>
+        <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a> ·
+        <a href="/rokid.html">Motion preview</a>
       </p>
     </main>
     <script type="module" src="/rokid-live.js"></script>

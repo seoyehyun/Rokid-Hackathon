@@ -35,7 +35,7 @@ function usePreset(preset) {
   pet.appearance.preset = preset.id;
   pet.appearance.bodyColor = cfg.main;
 }
-const names = ['꾸미기', '성격', '이름', '안경 연결'];
+const names = ['Customize', 'Personality', 'Name', 'Connect glasses'];
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const silhouettes = {
   cat: '<path d="M7 17 5 4 16 11Q22 8 28 11L39 4 37 18Q42 39 22 40 2 39 7 17Z"/><circle cx="15" cy="25" r="2"/><circle cx="29" cy="25" r="2"/>',
@@ -161,7 +161,7 @@ function render() {
   if (step === 0) {
     const presets = document.createElement('fieldset');
     const title = document.createElement('legend');
-    title.textContent = '캐릭터';
+    title.textContent = 'Companion';
     presets.append(title);
     const grid = document.createElement('div');
     grid.className = 'preset-grid';
@@ -194,7 +194,7 @@ function render() {
     $('fields').append(presets);
     const colors = document.createElement('fieldset');
     const legend = document.createElement('legend');
-    legend.textContent = '색상';
+    legend.textContent = 'Color';
     colors.append(legend);
     const swatches = document.createElement('div');
     swatches.className = 'swatch-row';
@@ -234,7 +234,7 @@ function render() {
     if (pet.appearance.studio) {
       const category = CATS.find((c) => c.k === 'acc');
       const label = document.createElement('label');
-      label.textContent = '소품';
+      label.textContent = 'Accessory';
       const select = document.createElement('select');
       for (const [value, name] of category.o) select.add(new Option(name, value));
       select.value = pet.appearance.studio.acc;
