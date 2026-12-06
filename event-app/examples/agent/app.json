@@ -1,0 +1,29 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/call/index"
+  ],
+  "permissions": [
+    "RECORD_AUDIO",
+    "CAMERA",
+    "INTERNET",
+    "GEOLOCATION"
+  ],
+  "lifetime": "scene",
+  "widgets": [
+    {
+      "path": "widgets/companion/index",
+      "family": "1x2",
+      "placement": "persistent",
+      "displayName": "FAMILIAR",
+      "description": "Your companion on the home widget grid. Tap for clearly labelled motion previews."
+    },
+    {
+      "path": "widgets/notice/index",
+      "family": "1x2",
+      "placement": "overlay",
+      "displayName": "FAMILIAR notice",
+      "description": "Temporary companion notice. Current rain and navigation motions are demonstrations."
+    }
+  ]
+}

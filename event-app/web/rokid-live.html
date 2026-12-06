@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>FAMILIAR · 실제 날씨와 길안내</title>
+    <link rel="stylesheet" href="/rokid.css" />
+  </head>
+  <body>
+    <header>
+      <a href="/">← 캐릭터 꾸미기</a><strong>FAMILIAR <span>ON ROKID</span></strong
+      ><span class="badge">실제 데이터 연결</span>
+    </header>
+    <main>
+      <div class="device">
+        <div class="hud"><span>FAMILIAR</span><span>냥꾸와 함께</span></div>
+        <div class="home-copy" id="home-copy">
+          <p id="clock"></p>
+          <h1 id="headline">어디로 가볼까요?</h1>
+          <p id="description">필요할 때, 냥꾸가 알려줄게요.</p>
+        </div>
+        <div class="route" id="route" hidden>
+          <span>→</span>
+          <p>다음 길에서 오른쪽으로</p>
+          <small>예시 경로 · 실제 길안내 아님</small>
+        </div>
+        <canvas
+          id="scene"
+          width="640"
+          height="400"
+          aria-label="원본 고양이 캐릭터 냥꾸의 Rokid 화면"
+        ></canvas>
+        <div class="bubble" id="bubble" role="status"></div>
+        <div class="dock">
+          <button data-scene="home" class="active">⌂<span>홈</span></button
+          ><button data-scene="rain">☂<span>날씨</span></button
+          ><button data-scene="right">➜<span>길안내</span></button
+          ><button data-scene="chat">◌<span>대화</span></button>
+        </div>
+      </div>
+      <section class="explanation">
+        <p id="scene-title">냥꾸가 함께 있는 홈</p>
+        <span id="scene-description">날씨·길안내를 눌러 펫의 움직임을 확인해 보세요.</span>
+      </section>
+      <p class="disclaimer">
+        현재 위치를 Open-Meteo와 FOSSGIS 경로 서비스에 전달하여 날씨와 도보 경로를 조회합니다. 위치
+        권한이 필요하며, 음성 대화는 안경에서 실행합니다.
+      </p>
+      <p class="disclaimer">
+        <a href="https://open-meteo.com/">Weather: Open-Meteo</a> ·
+        <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> ·
+        <a href="https://www.openstreetmap.org/fixthemap">지도 수정</a> ·
+        <a href="/rokid.html">동작 미리보기</a>
+      </p>
+    </main>
+    <script type="module" src="/rokid-live.js"></script>
+  </body>
+</html>

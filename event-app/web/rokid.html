@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>FAMILIAR · Rokid 홈 프로토타입</title>
+    <link rel="stylesheet" href="/rokid.css" />
+  </head>
+  <body>
+    <header>
+      <a href="/">← 캐릭터 꾸미기</a><strong>FAMILIAR <span>ON ROKID</span></strong
+      ><span class="badge">동작 프로토타입</span>
+    </header>
+    <main>
+      <div class="device">
+        <div class="hud"><span>FAMILIAR</span><span>냥꾸와 함께</span></div>
+        <div class="home-copy" id="home-copy">
+          <p id="clock"></p>
+          <h1 id="headline">어디로 가볼까요?</h1>
+          <p id="description">필요할 때, 냥꾸가 알려줄게요.</p>
+        </div>
+        <div class="route" id="route" hidden>
+          <span>→</span>
+          <p>다음 길에서 오른쪽으로</p>
+          <small>예시 경로 · 실제 길안내 아님</small>
+        </div>
+        <canvas
+          id="scene"
+          width="640"
+          height="400"
+          aria-label="원본 고양이 캐릭터 냥꾸의 Rokid 화면"
+        ></canvas>
+        <div class="bubble" id="bubble" role="status"></div>
+        <div class="dock">
+          <button data-scene="home" class="active">⌂<span>홈</span></button
+          ><button data-scene="rain">☂<span>날씨</span></button
+          ><button data-scene="right">➜<span>길안내</span></button
+          ><button data-scene="chat">◌<span>대화</span></button>
+        </div>
+      </div>
+      <div class="motion-picker" aria-label="동작 미리보기">
+        <button data-scene="greeting">다가와 인사</button
+        ><button data-scene="left">왼쪽으로 달리기</button
+        ><button data-scene="forward">멀리 앞장서기</button><button data-scene="peek">빼꼼</button
+        ><button data-scene="jump">점프</button><button data-scene="wave">손 흔들기</button
+        ><button data-scene="sleep">졸기</button><button data-scene="arrived">도착 축하</button>
+      </div>
+      <section class="explanation">
+        <p id="scene-title">냥꾸가 함께 있는 홈</p>
+        <span id="scene-description">날씨·길안내를 눌러 펫의 움직임을 확인해 보세요.</span>
+      </section>
+      <p class="disclaimer">
+        FAMILIAR 앱 내부 화면 컨셉입니다. Rokid 시스템 홈을 교체하지 않으며, 날씨·경로·대화는 실제
+        서비스에 연결되지 않은 미리보기입니다.
+      </p>
+    </main>
+    <script type="module" src="/rokid.js"></script>
+  </body>
+</html>

@@ -1,0 +1,106 @@
+import { defaultPet } from '/shared/pet.js';
+import { drawPet } from '/shared/renderer.js';
+import { sceneFrame, idleFrame } from '/shared/scenes.js';
+import { createLiveHome } from '/shared/live-home.js';
+const $ = (id) => document.getElementById(id),
+  ctx = $('scene').getContext('2d');
+let token = localStorage.getItem('familiar-owner'),
+  scene = null,
+  last = 0,
+  mode = 'home';
+async function api(path, body, signal) {
+  if (!token) {
+    const r = await fetch('/api/users', {
+      method: 'POST',
+      body: '{}',
+      headers: { 'Content-Type': 'application/json' },
+      signal,
+    });
+    const a = await r.json();
+    if (!r.ok) throw Error(a.error);
+    token = a.token;
+    localStorage.setItem('familiar-owner', token);
+  }
+  const r = await fetch('/api/' + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify(body),
+    signal,
+  });
+  const d = await r.json();
+  if (!r.ok) throw Error(d.error || '서버 연결 실패');
+  return d;
+}
+const live = createLiveHome({
+  api,
+  geo: navigator.geolocation,
+  onUpdate: (p) => {
+    if (p.mode) mode = p.mode;
+    if ('scene' in p) scene = p.scene;
+    if (p.title) $('headline').textContent = p.title;
+    if (p.message) $('description').textContent = p.message;
+    if (p.detail) $('scene-description').textContent = p.detail;
+    $('clock').hidden = mode !== 'home';
+    $('route').hidden = true;
+    $('scene-title').textContent =
+      mode === 'navigation'
+        ? '종합운동장역 · 실제 도보 길안내'
+        : mode === 'weather'
+          ? '현재 위치 · 실제 날씨'
+          : '냥꾸가 함께 있는 홈';
+  },
+});
+for (const b of document.querySelectorAll('[data-scene]'))
+  b.onclick = () => {
+    document
+      .querySelectorAll('[data-scene]')
+      .forEach((el) => el.classList.toggle('active', el === b));
+    const kind = b.dataset.scene;
+    if (kind === 'home') live.home();
+    else if (kind === 'rain') void live.weather();
+    else if (kind === 'right') void live.navigate();
+    else {
+      live.stop();
+      $('description').textContent = '실제 대화는 안경에서 대화 버튼을 눌러 시작해 주세요.';
+    }
+  };
+let paused = false;
+document.addEventListener('visibilitychange', () => {
+  paused = document.hidden;
+  if (paused) live.stop();
+  else live.home();
+});
+window.addEventListener('pagehide', () => live.stop());
+function frame(t) {
+  if (!paused && t - last > 90) {
+    last = t;
+    const event = scene ? sceneFrame(scene.kind, (Date.now() - scene.start) / 1000) : null,
+      active = event && !event.done;
+    $('clock').textContent = new Intl.DateTimeFormat('ko-KR', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(new Date());
+    const p =
+      active && event.accessory
+        ? {
+            ...defaultPet,
+            appearance: {
+              ...defaultPet.appearance,
+              studio: { ...defaultPet.appearance.studio, acc: event.accessory },
+            },
+          }
+        : defaultPet;
+    $('scene').classList.toggle('foreground', !!(active && event.foreground));
+    drawPet(ctx, p, {
+      width: 640,
+      height: 400,
+      time: t / 1000,
+      green: true,
+      ...(active ? event : idleFrame(t / 1000)),
+    });
+  }
+  requestAnimationFrame(frame);
+}
+live.home();
+requestAnimationFrame(frame);

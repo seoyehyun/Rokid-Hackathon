@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>FAMILIAR — Your companion studio</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Familiar home"
+        ><span class="brand-mark">f.</span> familiar<span class="brand-dot">®</span></a
+      ><span class="workspace-label">COMPANION STUDIO</span><a class="prototype-link" href="/rokid.html">Rokid 프로토타입 ↗</a><span id="mode">Connecting…</span>
+    </header>
+    <main class="app">
+      <section class="preview-panel" aria-label="Your companion">
+        <div class="preview-heading">
+          <div>
+            <p class="eyebrow">YOUR LITTLE PLUS ONE</p>
+            <h1 id="pet-name">Momo<span>.</span></h1>
+          </div>
+          <span id="pet-trait" class="trait">Gentle soul</span>
+        </div>
+        <div class="view-switch" aria-label="Preview display">
+          <button id="view-color" class="selected" aria-pressed="true">Companion</button
+          ><button id="view-rokid" aria-pressed="false">Rokid view</button>
+        </div>
+        <div class="pet-stage" id="pet-stage">
+          <span class="stage-orbit orbit-one"></span><span class="stage-orbit orbit-two"></span>
+          <div class="ground-shadow"></div>
+          <canvas
+            id="pet"
+            width="640"
+            height="480"
+            aria-label="Interactive 3D companion preview"
+          ></canvas>
+          <div class="rokid-heading"><span id="rokid-name">Momo</span><span>FAMILIAR</span></div>
+          <span class="stage-hint" id="stage-hint">Drag to turn · Made to be yours</span>
+        </div>
+        <div id="scene-message" role="status"></div>
+        <div class="scene-controls">
+          <span>동작 미리보기 · 실제 알림 아님</span>
+          <div>
+            <button type="button" id="demo-rain">☂ 비 소식</button
+            ><button type="button" id="demo-left">← 길안내</button
+            ><button type="button" id="demo-right">길안내 →</button
+            ><button type="button" id="demo-stop">정지</button>
+          </div>
+        </div>
+        <div class="preview-toolbar">
+          <span class="motion-dot"></span><label for="animation">Try a mood</label
+          ><select id="animation" aria-label="Preview animation"></select
+          ><button type="button" id="reset-view" aria-label="Reset rotation">↺</button>
+        </div>
+        <div class="preview-note">
+          <span class="tiny-star">✧</span>
+          <p>A little personality. A little magic.<br /><strong>Entirely your familiar.</strong></p>
+          <span class="preview-counter">01 / 03</span>
+        </div>
+      </section>
+      <section class="editor" id="studio">
+        <div class="editor-heading">
+          <div>
+            <p class="eyebrow"></p>
+            <h2>내 캐릭터</h2>
+          </div>
+          <span class="edit-symbol">✳</span>
+        </div>
+        <nav id="steps" aria-label="Customization sections"></nav>
+        <form id="form">
+          <div id="fields"></div>
+          <div class="save-bar">
+            <div>
+              <span id="save-state">Your changes, your companion</span>
+              <p id="notice" role="status" aria-live="polite"></p>
+            </div>
+            <button type="submit" id="next">저장 <span>↗</span></button>
+          </div>
+        </form>
+        <p class="privacy-note">Just your pet. Your conversations stay private.</p>
+      </section>
+    </main>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
