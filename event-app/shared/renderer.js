@@ -136,7 +136,7 @@ export function drawPet(
       mono: green,
       outline,
       tri: 0.4,
-      yaw: yaw + Math.sin(time * 0.8) * 0.12,
+      yaw: yaw + Math.sin(time * 0.45) * 0.045,
       pitch: m.tilt * 0.2,
       fit: true,
       ss: 1,
@@ -147,8 +147,8 @@ export function drawPet(
         m.bob +
         (state === 'jump'
           ? Math.abs(Math.sin(time * 4)) * 0.65
-          : state === 'running'
-            ? Math.abs(Math.sin(time * 13)) * 0.1
+          : ['running', 'walking'].includes(state)
+            ? Math.abs(Math.sin(time * (state === 'walking' ? 4.2 : 7))) * 0.035
             : 0),
       offsetX: x - tileWidth / 2,
     });

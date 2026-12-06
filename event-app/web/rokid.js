@@ -57,13 +57,16 @@ function frame(t) {
         ? { ...cat, appearance: { ...cat.appearance, studio: { ...studio, acc: 'umbrella' } } }
         : cat;
     $('scene').classList.toggle('foreground', !!(active && event.foreground));
-    drawPet(ctx, p, {
-      width: 640,
-      height: 400,
-      time: t / 1000,
-      green: true,
-      ...(active ? event : idleFrame(t / 1000)),
-    });
+    if (active && event.visible === false) {
+      ctx.clearRect(0, 0, 640, 400);
+    } else
+      drawPet(ctx, p, {
+        width: 640,
+        height: 400,
+        time: t / 1000,
+        green: true,
+        ...(active ? event : idleFrame(t / 1000)),
+      });
   }
   requestAnimationFrame(frame);
 }

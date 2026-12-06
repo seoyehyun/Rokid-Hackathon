@@ -1,6 +1,6 @@
 import { defaultPet } from '/shared/pet.js';
 import { drawPet } from '/shared/renderer.js';
-import { sceneFrame, idleFrame } from '/shared/scenes.js';
+import { sceneFrame, idleFrame, sceneDuration } from '/shared/scenes.js';
 import { createRainWatch } from '/shared/rain-watch.js';
 import { createLiveHome } from '/shared/live-home.js';
 const $ = (id) => document.getElementById(id),
@@ -78,10 +78,13 @@ const rainWatch = createRainWatch({
     rainScene = { kind: 'rain', start: Date.now() };
     $('bubble').textContent = alert.message;
     clearTimeout(rainNoticeTimer);
-    rainNoticeTimer = setTimeout(() => {
-      rainScene = null;
-      $('bubble').textContent = '';
-    }, 9000);
+    rainNoticeTimer = setTimeout(
+      () => {
+        rainScene = null;
+        $('bubble').textContent = '';
+      },
+      sceneDuration('rain') * 1000,
+    );
   },
 });
 let paused = false;
@@ -127,13 +130,16 @@ function frame(t) {
           }
         : defaultPet;
     $('scene').classList.toggle('foreground', !!(active && event.foreground));
-    drawPet(ctx, p, {
-      width: 640,
-      height: 400,
-      time: t / 1000,
-      green: true,
-      ...(active ? event : idleFrame(t / 1000)),
-    });
+    if (active && event.visible === false) {
+      ctx.clearRect(0, 0, 640, 400);
+    } else
+      drawPet(ctx, p, {
+        width: 640,
+        height: 400,
+        time: t / 1000,
+        green: true,
+        ...(active ? event : idleFrame(t / 1000)),
+      });
   }
   requestAnimationFrame(frame);
 }
