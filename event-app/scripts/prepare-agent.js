@@ -21,5 +21,6 @@ for (const name of [
   'live-home.js',
   'rain-watch.js',
   'weather-voice.js',
+  'behavior.js',
 ])
   await copyFile(new URL('../shared/' + name, import.meta.url), new URL(name, sharedTarget));

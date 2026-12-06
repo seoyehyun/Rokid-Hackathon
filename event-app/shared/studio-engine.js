@@ -316,6 +316,28 @@ function meshFor(prim, s, L) {
       T.push(...discTris(seg, cap, 1), ...discTris(seg, cap, -1));
       return finish(T, true);
     };
+  } else if (prim === 'umbrella') {
+    key = 'umbrella-dome';
+    make = () => {
+      const T = [];
+      const point = (r, i) => {
+        const a = (Math.PI * 2 * i) / 32;
+        return [
+          r * Math.cos(a),
+          Math.cos((r * Math.PI) / 2) + (r === 1 ? 0.12 * Math.abs(Math.sin(a * 4)) : 0),
+          r * Math.sin(a),
+        ];
+      };
+      for (let k = 0; k < 5; k++)
+        for (let i = 0; i < 32; i++) {
+          const a = point(k / 5, i),
+            b = point(k / 5, i + 1);
+          const c = point((k + 1) / 5, i + 1),
+            d = point((k + 1) / 5, i);
+          T.push([a, b, c], [a, c, d]);
+        }
+      return finish(T, false);
+    };
   } else if (prim === 'cone') {
     const rw = Math.max(sx, sz),
       seg = clampI((Math.PI * 2 * rw) / L, 5, 28),
@@ -1321,14 +1343,34 @@ function assemble(cfg, st, only) {
       [0.025, Math.hypot(top - gripY, topX - gripX) / 2, 0.025],
       { r: [0, 0, shaftAngle], d: 0 },
     );
-    add(
-      'cone',
-      A,
-      [topX, top, gripZ],
-      [0.075 + open * 0.95, 0.55 - open * 0.28, 0.075 + open * 0.95],
-      { d: 1 },
-    );
-    add('sphere', '#eee1bd', [topX, top + 0.25, gripZ], [0.045, 0.06, 0.045], { d: 0 });
+    const radius = 0.1 + open * 1.52;
+    const depth = 0.85 - open * 0.23;
+    const rimY = top - depth;
+    add('umbrella', '#b5e4c4', [topX, rimY, gripZ], [radius, depth, radius], { d: 1 });
+    // Eight curved ribs make the opening readable even on a monochrome display.
+    for (let rib = 0; rib < 8; rib++) {
+      const angle = (Math.PI * 2 * rib) / 8;
+      for (let j = 0; j < 5; j++) {
+        const point = (r) => [
+          topX + radius * r * Math.cos(angle),
+          rimY + depth * Math.cos((r * Math.PI) / 2) + 0.012,
+          gripZ + radius * r * Math.sin(angle),
+        ];
+        const a = point(j / 5),
+          b = point((j + 1) / 5);
+        const dx = b[0] - a[0],
+          dy = b[1] - a[1],
+          dz = b[2] - a[2];
+        add(
+          'cylinder',
+          '#435e49',
+          a.map((v, i) => (v + b[i]) / 2),
+          [0.013, Math.hypot(dx, dy, dz) / 2, 0.013],
+          { r: [Math.atan2(dz, Math.hypot(dx, dy)), 0, -Math.atan2(dx, dy)], d: 0 },
+        );
+      }
+    }
+    add('sphere', '#eee1bd', [topX, top + 0.04, gripZ], [0.045, 0.06, 0.045], { d: 0 });
     // Replace the free right arm with a bent holding arm, so it never swings through the shaft.
     for (let i = parts.length - 1; i >= 0; i--)
       if (parts[i].cat === 'arms' && parts[i].p[0] > 0) parts.splice(i, 1);

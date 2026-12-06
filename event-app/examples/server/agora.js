@@ -187,6 +187,9 @@ export function createAgoraAgentFactory({
                                 (pet ? persona(pet) : seoulGuideInstructions) +
                                 (tools.some((t) => t.function?.name === 'getCurrentWeather')
                                   ? ' For weather questions always call getCurrentWeather first. Use only its live result. If unavailable, explain the issue and never invent weather. Understand Korean requests such as 날씨 알려줘; answer briefly in English.'
+                                  : '') +
+                                (tools.some((t) => t.function?.name === 'controlCompanion')
+                                  ? ' You embody Nyangkku on screen. For movement, umbrella, stop or wait requests, ALWAYS call controlCompanion with the requested action before acknowledging. Understand Korean paraphrases. The latest command replaces the old action. Do not invent weather or call weather when merely asked to open an umbrella. Wait means hold the current position until asked otherwise. Reply with one short English sentence after the tool succeeds. If it fails, say so.'
                                   : ''),
                             },
                           ],

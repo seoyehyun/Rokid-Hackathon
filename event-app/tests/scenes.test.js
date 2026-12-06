@@ -57,8 +57,8 @@ test('umbrella is carried closed, opens near the viewer, and remains open on dep
     umbrellaRaise: 1,
   });
   assert.ok(
-    open.find((p) => p.prim === 'cone' && p.cat === 'acc').s[0] >
-      closed.find((p) => p.prim === 'cone' && p.cat === 'acc').s[0],
+    open.find((p) => p.prim === 'umbrella' && p.cat === 'acc').s[0] >
+      closed.find((p) => p.prim === 'umbrella' && p.cat === 'acc').s[0],
   );
   assert.ok(open.some((p) => p.cat === 'umbrella-arm'));
 });

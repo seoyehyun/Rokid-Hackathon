@@ -1,3 +1,4 @@
+import { createBehavior, createBehaviorTool } from '../shared/behavior.js';
 import AgoraRTC from 'agora-rtc-sdk-ng';
 import AgoraRTM from 'agora-rtm';
 import { AgoraVoiceAI, ChatMessageType, ChatMessagePriority } from 'agora-agent-client-toolkit';
@@ -15,6 +16,11 @@ let owner = localStorage.getItem('familiar-voice-owner'),
   call,
   scene,
   last = 0;
+const behavior = createBehavior();
+function currentFrame() {
+  const f = scene ? sceneFrame(scene.kind, (Date.now() - scene.start) / 1000) : null;
+  return f && !f.done ? f : idleFrame(Date.now() / 1000);
+}
 async function api(path, body, signal) {
   const r = await fetch('/api/' + path, {
     method: 'POST',
@@ -42,7 +48,7 @@ const geo = {
 function showWeather(w) {
   $('weather').textContent = Math.round(w.temperature) + '° · ' + w.probability + '% rain';
   $('caption').textContent = w.message;
-  scene = { kind: w.rainSoon ? 'rain' : 'sunny', start: Date.now() };
+  if (!behavior.active) scene = { kind: w.rainSoon ? 'rain' : 'sunny', start: Date.now() };
   $('evidence').textContent =
     'Live weather received · Open-Meteo · ' + new Date(w.observedAt).toLocaleTimeString();
 }
@@ -51,7 +57,7 @@ function draw(t) {
   if (t - last < 100) return;
   last = t;
   const f = scene ? sceneFrame(scene.kind, (Date.now() - scene.start) / 1000) : null;
-  const frame = f && !f.done ? f : idleFrame(t / 1000);
+  const frame = behavior.frame() || (f && !f.done ? f : idleFrame(t / 1000));
   ctx.clearRect(0, 0, 640, 340);
   if (frame.visible === false) return;
   const pet = frame.accessory
@@ -75,8 +81,14 @@ function draw(t) {
     green: true,
     outline: false,
     ...frame,
-    state: level > 0.015 ? 'speaking' : frame.state,
+    state:
+      level > 0.015 ? 'speaking' : call?.thinking && !behavior.active ? 'listening' : frame.state,
     level,
+  });
+  $('date').textContent = new Date().toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
   });
   $('clock').textContent = new Date().toLocaleTimeString('en-GB', {
     hour: '2-digit',
@@ -128,7 +140,21 @@ async function start(textOnly = false) {
       authorization: async () => 'Bearer ' + owner,
     });
     const tool = createWeatherTool({ geo, api, onWeather: showWeather });
-    const registry = localTools([tool]);
+    const registry = localTools([
+      tool,
+      createBehaviorTool({
+        controller: behavior,
+        currentFrame,
+        onAction: (result) => {
+          clearTimeout(c.rainTimer);
+          clearTimeout(c.rainEnd);
+          c.rainPlaying = false;
+          scene = null;
+          $('evidence').textContent =
+            'AI action · ' + result.action + ' · ' + new Date().toLocaleTimeString();
+        },
+      }),
+    ]);
     const r = await c.backend.createSession({
       tools: registry.definitions,
       signal: c.abort.signal,
@@ -225,7 +251,10 @@ async function start(textOnly = false) {
         const rows = await c.backend.getTranscripts({ sessionId: c.id, signal: c.abort.signal });
         if (call !== c) return;
         const answer = rows.filter((x) => x.role === 'assistant').pop();
-        if (answer && !c.rainPlaying) $('caption').textContent = answer.text;
+        if (answer && !c.rainPlaying) {
+          $('caption').textContent = answer.text;
+          c.thinking = false;
+        }
       } catch {}
       if (call === c) c.history = setTimeout(history, 1200);
     };
@@ -244,6 +273,7 @@ $('send').onclick = async () => {
   const c = call;
   if (!c?.ai) return;
   try {
+    c.thinking = true;
     $('status').textContent = 'Thinking…';
     await c.ai.sendText(c.bot, {
       messageType: ChatMessageType.TEXT,
@@ -262,6 +292,8 @@ window.addEventListener('pagehide', () => void stop());
 function playRainNotice(notice, simulated) {
   const c = call;
   if (!c?.id) return;
+  if (behavior.active && !simulated) return;
+  behavior.reset();
   clearTimeout(c.rainTimer);
   clearTimeout(c.rainEnd);
   c.rainPlaying = true;
