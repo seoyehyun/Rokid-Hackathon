@@ -12,7 +12,7 @@ function fixture() {
   return { dir, file: path.join(dir, 'db.json') };
 }
 test('schema rejects executable, unknown, invalid and unsupported settings', () => {
-  assert.equal(validatePet(defaultPet).name, '냥꾸');
+  assert.equal(validatePet(defaultPet).name, 'Nyangkku');
   for (const p of [
     { ...defaultPet, url: 'https://bad' },
     { ...defaultPet, name: '<script>' },
@@ -25,7 +25,10 @@ test('schema rejects executable, unknown, invalid and unsupported settings', () 
 test('all states render finite bounded meshes for three distinguishable species', () => {
   const sizes = [];
   for (const species of ['cat', 'bunny', 'blob']) {
-    const p = { ...defaultPet, appearance: { ...defaultPet.appearance, studio: undefined, species } };
+    const p = {
+      ...defaultPet,
+      appearance: { ...defaultPet.appearance, studio: undefined, species },
+    };
     sizes.push(mesh(p).length);
     for (const state of [
       'idle',
@@ -206,19 +209,39 @@ test('authenticated pet persona reaches the real Agora SDK join payload', async 
   }
 });
 
-
 test('all five upstream presets validate and rasterize distinct visible pixels', async () => {
   const { PRESETS } = await import('../shared/studio-engine.js');
-  assert.deepEqual(PRESETS.map(p=>p.title), ['몽이','냥꾸','토리','쫑','개굴']);
-  const fingerprints=[];
-  for(const preset of PRESETS) {
-    const {name,...studio}=preset.cfg;
-    const p=validatePet({...defaultPet,name,appearance:{...defaultPet.appearance,preset:preset.id,studio}});
+  assert.deepEqual(
+    PRESETS.map((p) => p.title),
+    ['Mongi', 'Nyangkku', 'Tori', 'Jjong', 'Gaegul'],
+  );
+  const fingerprints = [];
+  for (const preset of PRESETS) {
+    const { name, ...studio } = preset.cfg;
+    const p = validatePet({
+      ...defaultPet,
+      name,
+      appearance: { ...defaultPet.appearance, preset: preset.id, studio },
+    });
     let pixels;
-    drawPet({ clearRect(){},createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4),width:w,height:h};},putImageData(img){pixels=img.data;} },p,{width:120,height:110,time:.5});
-    assert.ok(pixels.some(x=>x>0));
+    drawPet(
+      {
+        clearRect() {},
+        createImageData(w, h) {
+          return { data: new Uint8ClampedArray(w * h * 4), width: w, height: h };
+        },
+        putImageData(img) {
+          pixels = img.data;
+        },
+      },
+      p,
+      { width: 120, height: 110, time: 0.5 },
+    );
+    assert.ok(pixels.some((x) => x > 0));
     fingerprints.push(Buffer.from(pixels).toString('base64'));
-    assert.throws(()=>validatePet({...p,appearance:{...p.appearance,studio:{...studio,script:'bad'}}}));
+    assert.throws(() =>
+      validatePet({ ...p, appearance: { ...p.appearance, studio: { ...studio, script: 'bad' } } }),
+    );
   }
-  assert.equal(new Set(fingerprints).size,5);
+  assert.equal(new Set(fingerprints).size, 5);
 });

@@ -268,7 +268,7 @@ export function createFamiliarHandler(store, { root, mode = 'LIVE' } = {}) {
       else if (p === '/api/encounters' && req.method === 'POST')
         result = store.encounter(token, body.action, body.code);
       else if (['/api/weather', '/api/route'].includes(p) && req.method === 'POST') {
-        if (!store.owner(token)) fail(401, '먼저 안경을 연결해 주세요.');
+        if (!store.owner(token)) fail(401, 'Pair your glasses first.');
         result = await travel[p === '/api/weather' ? 'weather' : 'route'](body);
       } else fail(404, 'Not found');
       send(200, result);

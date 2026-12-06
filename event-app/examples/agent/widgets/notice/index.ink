@@ -7,7 +7,7 @@ import { defaultPet } from '../../lib/familiar/pet.js';
 import { drawPet } from '../../lib/familiar/renderer.js';
 import { sceneFrame } from '../../lib/familiar/scenes.js';
 export default {
-  data: { name: defaultPet.name, message: '함께 있어요.', detail: '탭하면 동작 미리보기', preview: false },
+  data: { name: defaultPet.name, message: 'Right here with you.', detail: 'Tap to preview motion', preview: false },
   onCreate(options) {
     this.pet = defaultPet;
     try { this.pet = JSON.parse(localStorage.getItem('familiar-profile')) || defaultPet; } catch {}
@@ -19,12 +19,12 @@ export default {
   onAttach() { this.started=Date.now(); this.timer=setInterval(()=>this.draw(),100); },
   onDetach() { clearInterval(this.timer); this.timer=null; },
   onDestroy() { clearInterval(this.timer); },
-  begin(kind) { this.scene={kind,start:Date.now()}; this.setData({preview:true,message:'',detail:'데모 · 실제 날씨/경로 아님'}); },
+  begin(kind) { this.scene={kind,start:Date.now()}; this.setData({preview:true,message:'',detail:'Demo · not live weather or navigation'}); },
   preview() { this.turn=(this.turn || 0)+1; this.begin(this.turn%2?'rain':'right'); },
   draw() {
     const ctx=wx.createCanvasContext('companion'); if(!ctx) return;
     const now=Date.now(), event=this.scene?sceneFrame(this.scene.kind,(now-this.scene.start)/1000):null;
-    if(event?.done) { this.scene=null; this.setData({message:'함께 있어요.',detail:'탭하면 동작 미리보기',preview:false}); if(this.overlay){window.close();return;} }
+    if(event?.done) { this.scene=null; this.setData({message:'Right here with you.',detail:'Tap to preview motion',preview:false}); if(this.overlay){window.close();return;} }
     const scene=event?.done?null:event;
     const pet=scene?.accessory&&this.pet.appearance.studio?{...this.pet,appearance:{...this.pet.appearance,studio:{...this.pet.appearance.studio,acc:scene.accessory}}}:this.pet;
     drawPet(ctx,pet,{width:200,height:130,time:(now-this.started)/1000,green:true,zoom:scene?.zoom || 1,shift:scene?.shift || 0});ctx.flush();

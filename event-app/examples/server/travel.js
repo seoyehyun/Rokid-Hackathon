@@ -11,19 +11,33 @@ export function coordinates(body) {
     !Number.isFinite(longitude) ||
     Math.abs(longitude) > 180
   )
-    fail(400, '올바른 현재 위치가 필요해요');
+    fail(400, 'A valid current location is required.');
   return { latitude, longitude };
 }
 // The venue network has no usable IPv6 route. Scope IPv4 selection to these provider calls.
 function providerFetch(url, options) {
   return new Promise((resolve, reject) => {
-    const req = request(url, { family: 4, headers: options.headers, signal: options.signal }, res => {
-      let body = ''; res.setEncoding('utf8');
-      res.on('data', chunk => { body += chunk; if (body.length > 2_000_000) req.destroy(Error('Response too large')); });
-      res.on('error', reject);
-      res.on('end', () => resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, json: async () => JSON.parse(body) }));
-    });
-    req.on('error', reject); req.end();
+    const req = request(
+      url,
+      { family: 4, headers: options.headers, signal: options.signal },
+      (res) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          body += chunk;
+          if (body.length > 2_000_000) req.destroy(Error('Response too large'));
+        });
+        res.on('error', reject);
+        res.on('end', () =>
+          resolve({
+            ok: res.statusCode >= 200 && res.statusCode < 300,
+            json: async () => JSON.parse(body),
+          }),
+        );
+      },
+    );
+    req.on('error', reject);
+    req.end();
   });
 }
 export function createTravelService({ fetcher = providerFetch, now = Date.now } = {}) {
@@ -40,7 +54,7 @@ export function createTravelService({ fetcher = providerFetch, now = Date.now } 
       if (!r.ok) throw Error();
       return await r.json();
     } catch {
-      fail(502, '외부 서비스 연결이 안 돼요. 잠시 후 다시 시도해 주세요.');
+      fail(502, 'Cannot reach the provider. Please try again shortly.');
     }
   }
   return {
@@ -71,18 +85,18 @@ export function createTravelService({ fetcher = providerFetch, now = Date.now } 
     async route(body) {
       const p = coordinates(body);
       if (distance(p, destination) > 30000)
-        fail(400, '종합운동장역에서 30km 이내의 위치에서 도보 길안내를 시작해 주세요.');
+        fail(400, 'Start walking navigation within 30 km of Sports Complex Station.');
       const key = `r:${p.latitude.toFixed(4)},${p.longitude.toFixed(4)}`;
       if (cache.get(key)?.until > now()) return cache.get(key).data;
-      if (now() < nextRoute) fail(429, '경로 확인 중이에요. 잠시 후 다시 시도해 주세요.');
+      if (now() < nextRoute) fail(429, 'Checking the route. Please try again shortly.');
       nextRoute = now() + 1100;
       const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${p.longitude},${p.latitude};${destination.longitude},${destination.latitude}?steps=true&overview=full&geometries=geojson`;
       const response = await get(url),
         route = response.routes?.[0];
       if (response.code !== 'Ok' || !route?.geometry?.coordinates?.length)
-        fail(502, '도보 경로를 찾지 못했어요.');
+        fail(502, 'No walking route was found.');
       if (response.waypoints?.[0]?.distance > 150 || response.waypoints?.[1]?.distance > 150)
-        fail(502, '보행로에 연결할 수 없는 위치예요.');
+        fail(502, 'This location cannot be connected to a walking path.');
       const data = {
         destination,
         geometry: route.geometry.coordinates,

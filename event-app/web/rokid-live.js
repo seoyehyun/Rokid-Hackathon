@@ -28,7 +28,7 @@ async function api(path, body, signal) {
     signal,
   });
   const d = await r.json();
-  if (!r.ok) throw Error(d.error || '서버 연결 실패');
+  if (!r.ok) throw Error(d.error || 'Server connection failed');
   return d;
 }
 const live = createLiveHome({
@@ -44,10 +44,10 @@ const live = createLiveHome({
     $('route').hidden = true;
     $('scene-title').textContent =
       mode === 'navigation'
-        ? '종합운동장역 · 실제 도보 길안내'
+        ? 'Sports Complex Station · live walking navigation'
         : mode === 'weather'
-          ? '현재 위치 · 실제 날씨'
-          : '냥꾸가 함께 있는 홈';
+          ? 'Current location · live weather'
+          : 'Home with Nyangkku';
   },
 });
 for (const b of document.querySelectorAll('[data-scene]'))
@@ -61,7 +61,7 @@ for (const b of document.querySelectorAll('[data-scene]'))
     else if (kind === 'right') void live.navigate();
     else {
       live.stop();
-      $('description').textContent = '실제 대화는 안경에서 대화 버튼을 눌러 시작해 주세요.';
+      $('description').textContent = 'Start a live conversation with Talk on your glasses.';
     }
   };
 let paused = false;
@@ -76,7 +76,7 @@ function frame(t) {
     last = t;
     const event = scene ? sceneFrame(scene.kind, (Date.now() - scene.start) / 1000) : null,
       active = event && !event.done;
-    $('clock').textContent = new Intl.DateTimeFormat('ko-KR', {
+    $('clock').textContent = new Intl.DateTimeFormat('en-US', {
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
