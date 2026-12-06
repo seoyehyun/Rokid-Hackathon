@@ -1454,7 +1454,42 @@ function assemble(cfg, st, only) {
       p.p[2] += Math.sin(t * (run ? 2.8 : 1.3) - 0.5) * 0.055;
     }
   }
+  const rest = clamp(st.restAmount || 0, 0, 1);
+  const ground = ly - (cfg.legs === 'cyl' ? 0.4 : 0.18);
+  if (rest)
+    for (const p of parts) {
+      if (p.cat === 'sparkle') continue;
+      p.p[1] = ground + (p.p[1] - ground) * (1 - rest * 0.23);
+      if (p.cat === 'legs') {
+        p.p[2] += rest * 0.3;
+        p.r[0] -= rest * 0.4;
+      }
+      if (p.cat === 'eyes') p.s[1] *= 1 - rest * 0.55;
+      if (p.cat === 'arms') {
+        p.r[2] += (p.p[0] > 0 ? 1 : -1) * rest * 0.4;
+      }
+    }
   applyTweaks(parts, cfg);
+  const mat = clamp(st.matOpen || 0, 0, 1);
+  if (mat > 0.001) {
+    cur = 'picnic-mat';
+    const length = 0.12 + mat * 2.0;
+    for (let x = 0; x < 6; x++)
+      for (let z = 0; z < 5; z++) {
+        add(
+          'box',
+          (x + z) % 2 ? '#b6dbb2' : '#466b46',
+          [-1.5 + (x + 0.5) * 0.5, ground - 0.035, -0.65 + ((z + 0.5) * length) / 5],
+          [0.25, 0.025, length / 10],
+          { d: 0 },
+        );
+      }
+    if (mat < 0.99)
+      add('cylinder', '#a6cba2', [0, ground + 0.06, -0.65 + length], [0.08, 1.5, 0.08], {
+        r: [0, 0, Math.PI / 2],
+        d: 0,
+      });
+  }
   return only ? parts.filter((p) => p.cat === only || p.solo === only) : parts;
 }
 

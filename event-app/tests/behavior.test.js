@@ -47,3 +47,21 @@ test('wait interrupts unfolding; rejected and cancelled actions cannot alter pos
   await assert.rejects(tool.execute({ action: 'close_umbrella' }, { signal: ac.signal }));
   assert.equal(b.frame().umbrellaOpen, open);
 });
+
+test('picnic unrolls a mat and rests; wait holds it and approach gets up', () => {
+  let now = 0;
+  const b = createBehavior({ now: () => now });
+  b.command('picnic');
+  now = 2100;
+  assert.ok(b.frame().matOpen > 0 && b.frame().matOpen < 1);
+  now = 4500;
+  assert.equal(b.frame().matOpen, 1);
+  assert.equal(b.frame().restAmount, 1);
+  b.command('wait');
+  now = 10000;
+  assert.equal(b.frame().restAmount, 1);
+  b.command('approach');
+  now = 16000;
+  assert.equal(b.frame().restAmount, 0);
+  assert.equal(b.frame().matOpen, 0);
+});

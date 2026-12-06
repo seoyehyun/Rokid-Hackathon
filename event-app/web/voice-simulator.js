@@ -118,6 +118,7 @@ async function stop() {
   $('stop').disabled = true;
   $('send').disabled = true;
   $('rain').disabled = true;
+  $('activity').disabled = true;
   $('status').textContent = 'Ready';
 }
 async function start(textOnly = false) {
@@ -224,6 +225,7 @@ async function start(textOnly = false) {
     $('stop').disabled = false;
     $('send').disabled = false;
     $('rain').disabled = false;
+    $('activity').disabled = false;
     const renew = async (lease) => {
       c.renew = setTimeout(async () => {
         try {
@@ -327,3 +329,8 @@ $('rain').onclick = () =>
     'This is a rain rehearsal. It might rain soon. Take an umbrella, just in case.',
     true,
   );
+
+$('activity').onclick = () => {
+  $('query').value = '오늘 같은 날씨에는 뭘 하는 게 좋을까?';
+  void $('send').onclick();
+};

@@ -22,5 +22,7 @@ wake-word detection. The app does not read the built-in Rokid AI conversation.
 Actual glasses wake-word recognition and microphone behavior need device testing.
 
 Verified in the live browser: approach, open umbrella, wait, retreat interrupted
-by wait; incoming Agora audio and action-tool receipts. All 165 automated tests,
+by wait; incoming Agora audio and action-tool receipts. All 166 automated tests,
 type checking and the included `npm run example:pack` command passed.
+
+Weather activity suggestions call getCurrentWeather before selecting picnic. The picnic action unrolls a checkered mat and settles the companion down. Wait preserves the resting pose; movement gets up and folds the mat. AIUI Global upload verified as version 1.0.17 (489.05 KB). Physical glasses validation is pending device connection.
