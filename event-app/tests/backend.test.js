@@ -957,3 +957,128 @@ test('spoken rain notices require the session owner, a running agent and bounded
   assert.deepEqual(said, ['It might rain soon.']);
   await store.stopSession(r.id, 'owner');
 });
+
+test('outline route segments the last shared photo for its owner and falls back to a null polygon', async (t) => {
+  const prepared = [];
+  const segmenter = {
+    async prepare(buf) {
+      prepared.push(buf.length);
+      return { token: 'embedding' };
+    },
+    async outline(state, box) {
+      assert.deepEqual(state, { token: 'embedding' });
+      return [
+        [box.x, box.y],
+        [box.x + box.width, box.y],
+        [box.x + box.width, box.y + box.height],
+        [box.x, box.y + box.height],
+      ];
+    },
+  };
+  const { store } = service({
+    segmenter,
+    captionBrowser: {
+      subscribe(account, observer) {
+        observer.onState('connected');
+        return { ready: Promise.resolve(), close: async () => {}, sendPhoto: async () => 'received' };
+      },
+    },
+  });
+  t.after(() => store.close());
+  const base = await listen(
+    t,
+    createVoiceHandler({ service: store, authorize: bearerAuthorizer(demoToken) }),
+  );
+  const { id } = store.createSession('demo-user', { captionMode: 'relay' });
+  const headers = { Authorization: `Bearer ${demoToken}`, 'Content-Type': 'application/json' };
+  const outline = (box, h = headers) =>
+    fetch(`${base}/voice/sessions/${id}/outline`, {
+      method: 'POST',
+      headers: h,
+      body: JSON.stringify(box),
+    });
+  const box = { x: 0.1, y: 0.2, width: 0.3, height: 0.4 };
+  assert.equal((await outline(box, { 'Content-Type': 'application/json' })).status, 401);
+  assert.deepEqual(await (await outline(box)).json(), { polygon: null }, 'no photo yet');
+  await store.startAgent(id, 'demo-user');
+  const photo = Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(1024)]).toString('base64');
+  await store.sendPhoto(id, 'demo-user', photo);
+  const first = await (await outline(box)).json();
+  assert.equal(first.polygon.length, 4);
+  await outline(box);
+  assert.deepEqual(prepared, [1027], 'image embedding is computed once per photo');
+  for (const bad of [
+    { ...box, x: -0.1 },
+    { ...box, width: 0 },
+    { ...box, x: 0.9 },
+    { x: 0.1, y: 0.2, width: 0.3 },
+    { ...box, extra: 1 },
+    { ...box, y: 'a' },
+  ])
+    assert.equal((await outline(bad)).status, 400);
+  await assert.rejects(store.outline(id, 'other', box), { status: 404 });
+});
+
+test('outline without a segmenter returns a null polygon so the glasses draw a box', async (t) => {
+  const { store } = service({
+    captionBrowser: {
+      subscribe(account, observer) {
+        observer.onState('connected');
+        return { ready: Promise.resolve(), close: async () => {}, sendPhoto: async () => 'received' };
+      },
+    },
+  });
+  t.after(() => store.close());
+  const { id } = store.createSession('demo-user', { captionMode: 'relay' });
+  assert.deepEqual(await store.outline(id, 'demo-user', { x: 0, y: 0, width: 1, height: 1 }), {
+    polygon: null,
+  });
+});
+
+test('track route segments a fresh photo without sending it to the voice agent', async (t) => {
+  const sent = [];
+  const seen = [];
+  const segmenter = {
+    prepare: async (buf) => buf.length,
+    async outline(length, box) {
+      seen.push([length, box]);
+      return [[0.1, 0.1], [0.5, 0.1], [0.5, 0.5], [0.1, 0.5]];
+    },
+  };
+  const { store } = service({
+    segmenter,
+    captionBrowser: {
+      subscribe(account, observer) {
+        observer.onState('connected');
+        return { ready: Promise.resolve(), close: async () => {}, sendPhoto: async (...args) => sent.push(args) };
+      },
+    },
+  });
+  t.after(() => store.close());
+  const base = await listen(
+    t,
+    createVoiceHandler({ service: store, authorize: bearerAuthorizer(demoToken) }),
+  );
+  const { id } = store.createSession('demo-user', { captionMode: 'relay' });
+  const headers = { Authorization: `Bearer ${demoToken}`, 'Content-Type': 'application/json' };
+  const jpeg = Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(512)]).toString('base64');
+  const box = { x: 0.1, y: 0.1, width: 0.4, height: 0.4 };
+  const track = (body, h = headers) =>
+    fetch(`${base}/voice/sessions/${id}/track`, { method: 'POST', headers: h, body: JSON.stringify(body) });
+  assert.equal((await track({ image: jpeg, box }, { 'Content-Type': 'application/json' })).status, 401);
+  const ok = await track({ image: jpeg, box });
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).polygon.length, 4);
+  assert.deepEqual(seen, [[515, box]]);
+  assert.equal(sent.length, 0, 'tracking photos never reach the voice agent');
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(64)]).toString('base64');
+  assert.deepEqual(await (await track({ image: png, box })).json(), { polygon: null });
+  for (const bad of [
+    { image: jpeg },
+    { image: jpeg, box: { ...box, width: 0 } },
+    { image: 5, box },
+    { image: jpeg, box, extra: 1 },
+  ])
+    assert.equal((await track(bad)).status, 400);
+  assert.equal((await track({ image: 'bm90IGFuIGltYWdl', box })).status, 200);
+});

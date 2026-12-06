@@ -44,6 +44,7 @@ export function createSessionService({
   createAgent,
   captionBrowser,
   toolsPublicURL,
+  segmenter = null,
   leaseMs = 90_000,
   maxDurationMs = 30 * 60_000,
   maxSessions = 20,
@@ -344,10 +345,53 @@ export function createSessionService({
       try {
         await record.captions.sendPhoto(image, type, trial);
         lookup(id, owner);
+        // Kept only so a following outline request can segment the same picture.
+        record.lastPhoto = segmenter ? { buf, prepared: null, preparing: null } : null;
         log('photo.received', { sessionId: id, bytes: buf.length, ...trial });
         return { received: true };
       } finally {
         record.photoPending = false;
+      }
+    },
+
+    /** Box (0..1 of the last photo) -> object polygon, or null so the glasses fall back to a box. */
+    async outline(id, owner, box) {
+      const record = lookup(id, owner);
+      const photo = record.lastPhoto;
+      if (!segmenter || !photo) return { polygon: null };
+      try {
+        photo.preparing ??= segmenter.prepare(photo.buf);
+        photo.prepared ??= await photo.preparing;
+        const polygon = await segmenter.outline(photo.prepared, box);
+        lookup(id, owner);
+        return { polygon };
+      } catch (error) {
+        photo.preparing = null;
+        log('segment.failed', { sessionId: id, message: String(error?.message).slice(0, 120) });
+        return { polygon: null };
+      }
+    },
+
+    /** Segment a fresh photo for the same object. The photo never reaches the voice agent. */
+    async track(id, owner, image, box) {
+      const record = lookup(id, owner);
+      if (!segmenter) return { polygon: null };
+      if (record.tracking) throw new ServiceError(409, 'TRACK_BUSY');
+      if (typeof image !== 'string' || !image || image.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image))
+        throw new ServiceError(400, 'INVALID_PHOTO');
+      const buf = Buffer.from(image, 'base64');
+      if (buf.length > 8 * 1024 * 1024) throw new ServiceError(413, 'BODY_TOO_LARGE');
+      if (photoMimeType(buf) !== 'image/jpeg') return { polygon: null };
+      record.tracking = true;
+      try {
+        const polygon = await segmenter.outline(await segmenter.prepare(buf), box);
+        lookup(id, owner);
+        return { polygon };
+      } catch (error) {
+        log('segment.failed', { sessionId: id, message: String(error?.message).slice(0, 120) });
+        return { polygon: null };
+      } finally {
+        record.tracking = false;
       }
     },
 

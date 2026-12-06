@@ -292,6 +292,32 @@ export function createHttpVoiceBackend({
         throw new AgoraVoiceError('BACKEND', 'The agent did not acknowledge the photo.');
       return { received: true };
     },
+    /** Ask the backend to segment the last shared photo. Resolves { polygon } (0..1) or polygon: null. */
+    async outline({ sessionId, box, signal }) {
+      const result = await request(path(sessionId, 'outline'), { signal, body: box, timeoutMs: 6000 });
+      const polygon = result?.polygon;
+      const valid =
+        Array.isArray(polygon) &&
+        polygon.length >= 4 &&
+        polygon.length <= 128 &&
+        polygon.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
+      return { polygon: valid ? polygon : null };
+    },
+    /** Re-outline an object in a fresh photo without sending that photo to the voice agent. */
+    async track({ sessionId, image, box, signal }) {
+      const result = await request(path(sessionId, 'track'), {
+        signal,
+        body: { image, box },
+        timeoutMs: 9000,
+      });
+      const polygon = result?.polygon;
+      const valid =
+        Array.isArray(polygon) &&
+        polygon.length >= 4 &&
+        polygon.length <= 128 &&
+        polygon.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
+      return { polygon: valid ? polygon : null };
+    },
     async getCaptions({ sessionId, after, signal }) {
       if (!Number.isSafeInteger(after) || after < 0)
         throw new TypeError('Invalid caption revision.');

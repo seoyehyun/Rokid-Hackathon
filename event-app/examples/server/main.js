@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { createAgoraAgentFactory } from './agora.js';
 import { createVoiceHandler } from './http.js';
+import { createSegmenter } from './segment.js';
 import { createSessionService } from './sessions.js';
 import { createDiagnosticLogger } from './logging.js';
 
@@ -43,7 +44,14 @@ const createAgent = createAgoraAgentFactory({
   asrLanguage: process.env.AGORA_ASR_LANGUAGE || undefined,
   log,
 });
+// Optional: set SEGMENT_ENCODER_PATH and SEGMENT_DECODER_PATH (MobileSAM ONNX) to outline objects.
+const segmenter = await createSegmenter({
+  encoderPath: process.env.SEGMENT_ENCODER_PATH,
+  decoderPath: process.env.SEGMENT_DECODER_PATH,
+  log,
+});
 const service = createSessionService({
+  segmenter,
   appId,
   certificate,
   createAgent,

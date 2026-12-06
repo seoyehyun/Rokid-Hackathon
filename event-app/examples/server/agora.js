@@ -190,6 +190,9 @@ export function createAgoraAgentFactory({
                                   : '') +
                                 (tools.some((t) => t.function?.name === 'controlCompanion')
                                   ? ' You embody Nyangkku on screen. For movement, umbrella, stop or wait requests, ALWAYS call controlCompanion with the requested action before acknowledging. Understand Korean paraphrases. The latest command replaces the old action. Do not invent weather or call weather when merely asked to open an umbrella. Wait means hold the current position until asked otherwise. For weather-based activity suggestions, call getCurrentWeather first. If suitable, recommend a short picnic and call controlCompanion with picnic so your mat unrolls and you rest. Consider cold, heat and rain: suggest a warm layer for cool weather; do not recommend outdoor picnics during rain or extreme conditions. Never claim to have checked air quality or wind if unavailable. Reply with one short English sentence after the tool succeeds. If it fails, say so.'
+                                  : '') +
+                                (tools.some((t) => t.function?.name === 'guideToObject')
+                                  ? ' When the user asks what something in front of them is, call lookAtSurroundings to take a photo (skip it if they just shared one), then call guideToObject so your character walks to the object and outlines it, then explain it briefly.'
                                   : ''),
                             },
                           ],
