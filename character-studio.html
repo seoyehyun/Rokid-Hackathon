@@ -61,6 +61,10 @@
   details.tw summary { cursor:pointer; color:var(--acc); font-size:12.5px; padding:2px 0; }
   details.tw .row label { width:58px; }
   details.tw .row { margin:3px 0; }
+  #toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%) translateY(20px); background:#0e1013; color:var(--acc); border:1px solid var(--acc); border-radius:10px; padding:10px 18px; font-size:13.5px; opacity:0; pointer-events:none; transition:.25s; z-index:9; }
+  #toast.on { opacity:1; transform:translateX(-50%) translateY(0); }
+  .pcard .del { margin-top:8px; font-size:12px; padding:4px 10px; }
+  .pcard small { display:block; color:var(--dim); font-size:11px; margin-top:2px; }
   .name { background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:7px 10px; font-size:14px; width:150px; }
 </style>
 </head>
@@ -78,6 +82,9 @@
       <h3>캐릭터성이 다른 기본 캐릭터 (오리지널)</h3>
       <div class="presets" id="presets"></div>
       <div class="btns"><button class="btn primary" id="rand">🎲 랜덤 생성</button></div>
+      <h3>내 캐릭터 (저장됨)</h3>
+      <div class="note" id="mineEmpty">아직 저장한 캐릭터가 없습니다. 상단 <b>💾 저장</b> 버튼(또는 Ctrl+S)으로 현재 캐릭터를 이름으로 저장하세요. 편집 중인 내용은 자동으로 저장되어 다시 열면 이어서 작업할 수 있습니다.</div>
+      <div class="presets" id="mine"></div>
     </section>
 
     <section class="pane" id="pane-custom">
@@ -120,6 +127,7 @@
         <button data-m="mono" aria-pressed="false">초록 단색(안경)</button>
       </div>
       <div class="grp">
+        <button class="btn primary" id="save" title="Ctrl+S">💾 저장</button>
         <label class="toggle"><input type="checkbox" id="outline" checked>외곽선</label>
         <label class="toggle"><input type="checkbox" id="guides">비율 가이드</label>
         <label class="toggle">삼각형 크기
@@ -131,6 +139,7 @@
   </main>
 </div>
 
+<div id="toast"></div>
 <script>
 /* =====================================================================
    1. math
@@ -600,6 +609,33 @@ function thumb(canvas, cfg, only, opts = {}) {
    8. UI wiring
    ===================================================================== */
 const $ = id => document.getElementById(id);
+/* ---------- persistence (localStorage): autosave + named library ---------- */
+const LS = { cur: 'rokidStudio.current', list: 'rokidStudio.saved' };
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+let autosaveTimer = null, mineThumbs = [];
+function scheduleAutosave() { clearTimeout(autosaveTimer); autosaveTimer = setTimeout(() => lsSet(LS.cur, { cfg: app.cfg, ui: { mono: app.mono, outline: app.outline, tri: app.tri } }), 250); }
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2200); }
+function saveCurrent() {
+  const list = lsGet(LS.list, []), name = (app.cfg.name || '').trim() || '내 캐릭터', i = list.findIndex(x => x.name === name);
+  const entry = { id: i >= 0 ? list[i].id : Date.now().toString(36), name, cfg: JSON.parse(JSON.stringify(app.cfg)), ts: Date.now() };
+  if (i >= 0) list[i] = entry; else list.push(entry);
+  const ok = lsSet(LS.list, list); buildMine();
+  toast(ok ? `"${name}" ${i >= 0 ? '덮어써서 저장했습니다' : '저장했습니다'}` : '저장 실패: 브라우저 저장소를 사용할 수 없습니다');
+}
+function buildMine() {
+  const el = $('mine'), list = lsGet(LS.list, []); el.innerHTML = ''; mineThumbs = [];
+  $('mineEmpty').style.display = list.length ? 'none' : 'block';
+  list.forEach(item => {
+    const d = document.createElement('div'); d.className = 'pcard'; d.setAttribute('role', 'button');
+    d.innerHTML = `<canvas width="240" height="240"></canvas><b></b><small>${new Date(item.ts).toLocaleString('ko-KR')}</small><button class="btn del">삭제</button>`;
+    d.querySelector('b').textContent = item.name;
+    d.onclick = () => { loadCfg(item.cfg); document.querySelectorAll('.pcard').forEach(x => x.setAttribute('aria-pressed', 'false')); d.setAttribute('aria-pressed', 'true'); toast(`"${item.name}" 불러왔습니다`); };
+    d.querySelector('.del').onclick = e => { e.stopPropagation(); if (!confirm(`"${item.name}"을(를) 삭제할까요?`)) return; lsSet(LS.list, lsGet(LS.list, []).filter(x => x.id !== item.id)); buildMine(); };
+    el.appendChild(d); mineThumbs.push([d.querySelector('canvas'), { ...DEFAULT, ...item.cfg }]);
+  });
+  mineThumbs.forEach(([cv, cfg]) => thumb(cv, cfg));
+}
 function setCfg(patch) { Object.assign(app.cfg, patch); syncUI(); }
 function loadCfg(c) { app.cfg = JSON.parse(JSON.stringify({ ...DEFAULT, ...c })); syncUI(); }
 
@@ -613,7 +649,7 @@ function buildPresets() {
   });
   refreshPresetThumbs();
 }
-function refreshPresetThumbs() { PRESETS.forEach(p => thumb(p._canvas, { ...DEFAULT, ...p.cfg })); }
+function refreshPresetThumbs() { PRESETS.forEach(p => thumb(p._canvas, { ...DEFAULT, ...p.cfg })); mineThumbs.forEach(([cv, cfg]) => thumb(cv, cfg)); }
 
 function tweakPanel(cat) {
   const keys = (cat === 'head' || cat === 'body') ? TWK.filter(k => ['w', 'h', 'd'].includes(k[0])) : TWK;
@@ -657,6 +693,7 @@ function syncUI() {
   $('cname').value = app.cfg.name || ''; syncJSON();
   document.querySelectorAll('.asset').forEach(a => a.setAttribute('aria-pressed', String(app.cfg[a.dataset.k] === a.dataset.v)));
   if (assetsBuilt) scheduleAssetRefresh();
+  scheduleAutosave();
 }
 function syncJSON() { $('json').value = JSON.stringify(app.cfg, null, 2); }
 
@@ -726,13 +763,15 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
 });
 /* toolbar */
 document.querySelectorAll('#states button').forEach(b => b.onclick = () => { app.state = b.dataset.s; document.querySelectorAll('#states button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
-document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { app.mono = b.dataset.m === 'mono'; document.querySelectorAll('#modes button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); refreshAll(); });
-$('outline').onchange = e => { app.outline = e.target.checked; refreshAll(); };
+document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { app.mono = b.dataset.m === 'mono'; document.querySelectorAll('#modes button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); refreshAll(); scheduleAutosave(); });
+$('outline').onchange = e => { app.outline = e.target.checked; refreshAll(); scheduleAutosave(); };
 $('guides').onchange = e => app.guides = e.target.checked;
 $('tri').oninput = e => { app.tri = +e.target.value; $('triv').textContent = app.tri.toFixed(2); };
-$('tri').onchange = () => refreshAll();
+$('tri').onchange = () => { refreshAll(); scheduleAutosave(); };
 function refreshAll() { refreshPresetThumbs(); if (assetsBuilt) { if (app.tab === 'assets') refreshAssets(); else assetsDirty = true; } }
 /* persistence + random */
+$('save').onclick = saveCurrent;
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveCurrent(); } });
 $('copy').onclick = () => { navigator.clipboard?.writeText($('json').value); };
 $('load').onclick = () => { try { loadCfg(JSON.parse($('json').value)); } catch { alert('JSON 형식이 올바르지 않습니다.'); } };
 $('dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('json').value], { type: 'application/json' })); a.download = (app.cfg.name || 'character') + '.json'; a.click(); };
@@ -748,8 +787,14 @@ $('rand').onclick = () => {
   loadCfg(c); document.querySelectorAll('.pcard').forEach(x => x.setAttribute('aria-pressed', 'false'));
 };
 
-buildPresets(); buildCustom(); loadCfg(PRESETS[0].cfg);
-document.querySelector('.pcard').setAttribute('aria-pressed', 'true');
+const restored = lsGet(LS.cur, null);
+if (restored && restored.ui) {
+  app.mono = !!restored.ui.mono; app.outline = restored.ui.outline !== false; app.tri = restored.ui.tri || 0.4;
+  document.querySelectorAll('#modes button').forEach(x => x.setAttribute('aria-pressed', String((x.dataset.m === 'mono') === app.mono)));
+  $('outline').checked = app.outline; $('tri').value = app.tri; $('triv').textContent = app.tri.toFixed(2);
+}
+buildPresets(); buildCustom(); buildMine(); loadCfg((restored && restored.cfg) || PRESETS[0].cfg);
+if (!restored) document.querySelector('.pcard').setAttribute('aria-pressed', 'true'); else toast('지난 작업을 불러왔습니다');
 </script>
 </body>
 </html>
