@@ -19,11 +19,22 @@
 
   const VW = 960; // virtual drawing width; everything is scaled to the real canvas
 
+  // Destination presets shown in the list (the Tutorial entry replaces the Sports Complex preset).
+  const PRESETS = destinations.filter((d) => d.id !== 'sports-complex');
+  // Tutorial: every guidance kind in turn, no GPS needed.
+  const TUTORIAL = [
+    { kind: 'forward', toTurn: 200, text: 'Continue straight for 200 m' },
+    { kind: 'left', toTurn: 80, text: 'In 80 m, Turn left' },
+    { kind: 'right', toTurn: 60, text: 'In 60 m, Turn right' },
+    { kind: 'uturn', toTurn: 40, text: 'In 40 m, Turn around' },
+    { kind: 'arrived', toTurn: 0, text: 'You have arrived' },
+  ];
+
   export default {
     data: {
       phase: 'pick',
       // First entry: speak a destination. The rest are presets.
-      choices: ['Say a destination', ...destinations.map((d) => d.name)],
+      choices: ['Say a destination', 'Tutorial', ...PRESETS.map((d) => d.name)],
       pick: 0,
       title: '',
       message: '',
@@ -114,6 +125,7 @@
       }
     },
     startWith(d) {
+      this.tutorial = null;
       this.guide = null;
       this.arrow = null;
       this.setData({ phase: 'guide', error: false, toTurn: '', message: '', detail: '', title: d.name });
@@ -194,7 +206,35 @@
     },
     start() {
       if (this.data.pick === 0) return this.listen();
-      this.startWith(destinations[this.data.pick - 1]);
+      if (this.data.pick === 1) return this.startTutorial();
+      this.startWith(PRESETS[this.data.pick - 2]);
+    },
+    // Tutorial: each tap / Enter shows the next guidance kind (arrow, distance and the companion's flight).
+    startTutorial() {
+      this.stopListening();
+      this.live.stop();
+      this.tutorial = -1;
+      this.guide = null;
+      this.arrow = null;
+      this.setData({ phase: 'guide', error: false, title: 'Tutorial', note: '', bubble: '' });
+      this.advance();
+    },
+    advance() {
+      if (this.tutorial == null || this.tutorial < -1) return;
+      this.tutorial = (this.tutorial + 1) % TUTORIAL.length;
+      const step = TUTORIAL[this.tutorial];
+      this.setGuide({
+        kind: step.kind,
+        toTurn: step.toTurn,
+        remaining: 310,
+        minutes: 5,
+      });
+      this.setData({
+        message: step.text,
+        detail: `Tutorial ${this.tutorial + 1}/${TUTORIAL.length} · tap or Enter: next · Back: exit`,
+        toTurn: step.kind === 'arrived' ? '' : step.toTurn + ' m',
+        error: false,
+      });
     },
     // Speech output through the runtime's TTS; the caption bubble is only a fallback.
     say(text) {
@@ -288,6 +328,7 @@
       }
     },
     back() {
+      this.tutorial = null;
       this.live.stop();
       this.guide = null;
       this.arrow = null;
@@ -310,6 +351,11 @@
         return;
       }
       if (this.data.phase === 'guide') {
+        if (event.code === 'Enter' && this.tutorial != null) {
+          event.preventDefault();
+          this.advance();
+          return;
+        }
         if (event.code === 'Backspace' || event.code === 'Enter') {
           event.preventDefault();
           this.back();
@@ -368,7 +414,7 @@
       <text ink:if="{{heard}}" class="note">“{{heard}}”</text>
       <text class="hint">Try “Take me to Seoul Station” · Enter to cancel</text>
     </view>
-    <view ink:else class="guide">
+    <view ink:else class="guide" bindtap="advance">
       <canvas
         id="nav-road"
         class="layer back"
