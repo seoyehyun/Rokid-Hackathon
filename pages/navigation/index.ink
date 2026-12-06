@@ -3,7 +3,8 @@
   import configuration from '../../configuration.js';
   import { defaultPet } from '../../lib/familiar/pet.js';
   import { drawPet } from '../../lib/familiar/renderer.js';
-  import { destinations } from '../../lib/familiar/travel.js';
+  import { destinations, findDestination } from '../../lib/familiar/travel.js';
+  import { extractPlace } from '../../lib/familiar/voice-place.js';
   import { createLiveHome } from '../../lib/familiar/live-home.js';
   import { createFamiliarClient } from '../call/familiar.js';
   import {
@@ -14,7 +15,6 @@
     catWidth,
     makeCamera,
     projectArrow,
-    roadSegments,
   } from '../../lib/familiar/nav3d.js';
 
   const VW = 960; // virtual drawing width; everything is scaled to the real canvas
@@ -22,7 +22,8 @@
   export default {
     data: {
       phase: 'pick',
-      choices: destinations.map((d) => d.name),
+      // First entry: speak a destination. The rest are presets.
+      choices: ['Say a destination', ...destinations.map((d) => d.name)],
       pick: 0,
       title: '',
       message: '',
@@ -31,13 +32,16 @@
       error: false,
       busy: false,
       bubble: '',
+      note: '',
+      heard: '',
       width: 320,
       height: 214,
       displayWidth: 448,
       displayHeight: 300,
     },
-    onLoad() {
+    onLoad(query) {
       this.dead = false;
+      this.query = query;
       this.hidden = false;
       this.pet = defaultPet;
       this.guide = null;
@@ -85,12 +89,35 @@
       });
     },
     onReady() {
+      // Opened by voice ("take me to …"): start straight away with the place found by the backend.
+      const spoken = this.spokenDestination(this.query);
+      if (spoken) this.startWith(spoken);
       const w = Math.max(240, window.innerWidth);
       const h = Math.max(160, window.innerHeight);
       this.vh = Math.round((VW * h) / w);
       this.camera = makeCamera(VW, this.vh);
       this.setData({ width: 320, height: Math.round((320 * h) / w), displayWidth: w, displayHeight: h });
       this.timer = setInterval(() => this.draw(), 120);
+    },
+    spokenDestination(query) {
+      if (!query?.dest) return null;
+      try {
+        let raw = query.dest;
+        try {
+          raw = decodeURIComponent(raw);
+        } catch {
+          /* already decoded */
+        }
+        return findDestination(JSON.parse(raw));
+      } catch {
+        return null;
+      }
+    },
+    startWith(d) {
+      this.guide = null;
+      this.arrow = null;
+      this.setData({ phase: 'guide', error: false, toTurn: '', message: '', detail: '', title: d.name });
+      void this.live.navigate(d.id && d.id !== 'custom' ? d.id : d);
     },
     // New guidance: rebuild the 3D arrow; a different kind restarts the companion's flight.
     setGuide(guide) {
@@ -114,17 +141,6 @@
         now = Date.now(),
         t = now / 1000;
       road.clearRect(0, 0, cw, ch);
-      road.lineWidth = 1;
-      for (const [a, b, al] of roadSegments(t)) {
-        const p = this.camera.project(a),
-          q = this.camera.project(b);
-        if (!p || !q) continue;
-        road.strokeStyle = `rgba(64,255,94,${al * 0.7})`;
-        road.beginPath();
-        road.moveTo(p.x * k, p.y * k);
-        road.lineTo(q.x * k, q.y * k);
-        road.stroke();
-      }
       if (this.arrow) {
         const proj = projectArrow(this.arrow, this.camera, 0.04 + 0.05 * Math.sin(t * 2.4));
         for (const [list, color] of [
@@ -171,17 +187,105 @@
       pet.flush();
       if (pose.takeoff && this.lastBubble !== pose.cycle + ':' + this.flightStart) {
         this.lastBubble = pose.cycle + ':' + this.flightStart;
-        this.setData({ bubble: '이 길이야!' });
+        this.say('이 길이야!');
         clearTimeout(this.bubbleTimer);
         this.bubbleTimer = setTimeout(() => !this.dead && this.setData({ bubble: '' }), 2100);
       }
     },
     start() {
-      const d = destinations[this.data.pick];
-      this.guide = null;
-      this.arrow = null;
-      this.setData({ phase: 'guide', error: false, toTurn: '', message: '', detail: '', title: d.name });
-      void this.live.navigate(d.id);
+      if (this.data.pick === 0) return this.listen();
+      this.startWith(destinations[this.data.pick - 1]);
+    },
+    // Speech output through the runtime's TTS; the caption bubble is only a fallback.
+    say(text) {
+      let spoken = false;
+      try {
+        if (typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined') {
+          const u = new SpeechSynthesisUtterance(text);
+          try {
+            u.lang = 'ko-KR';
+          } catch {
+            /* default language */
+          }
+          speechSynthesis.speak(u, 'immediate');
+          spoken = true;
+        }
+      } catch {
+        /* fall back to the caption */
+      }
+      if (spoken) return;
+      this.setData({ bubble: text });
+      clearTimeout(this.bubbleTimer);
+      this.bubbleTimer = setTimeout(() => !this.dead && this.setData({ bubble: '' }), 2100);
+    },
+    // Voice destination: listen, pull the place out of the sentence, search it, then navigate.
+    listen() {
+      const Recognition = typeof SpeechRecognition !== 'undefined' ? SpeechRecognition : null;
+      if (!Recognition) return this.endListen('Voice input is not available on this device.');
+      this.stopListening();
+      this.setData({ phase: 'listen', title: 'Listening…', message: 'Say where you want to go.', heard: '', note: '' });
+      let heard = false;
+      let rec;
+      try {
+        rec = new Recognition();
+        rec.lang = 'ko-KR';
+        rec.continuous = false;
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        rec.onresult = (event) => {
+          const best = event.results?.[event.resultIndex ?? 0]?.[0] ?? event.results?.[0]?.[0];
+          const text = best?.transcript;
+          if (this.rec !== rec || !text) return;
+          heard = true;
+          this.rec = null;
+          void this.heardText(String(text));
+        };
+        rec.onerror = (event) => {
+          if (this.rec === rec) this.endListen(`Could not hear you (${event?.error || 'error'}).`);
+        };
+        rec.onend = () => {
+          if (this.rec === rec && !heard) this.endListen('Did not catch that. Try again.');
+        };
+        this.rec = rec;
+        rec.start();
+      } catch {
+        this.rec = null;
+        this.endListen('Voice input is unavailable right now.');
+      }
+    },
+    stopListening() {
+      const rec = this.rec;
+      this.rec = null;
+      try {
+        rec?.abort();
+      } catch {
+        /* already stopped */
+      }
+    },
+    endListen(note) {
+      this.stopListening();
+      if (!this.dead) this.setData({ phase: 'pick', note, error: false });
+    },
+    async heardText(text) {
+      const place = extractPlace(text);
+      if (!place) return this.endListen(`I could not tell the place from “${text}”.`);
+      this.setData({ heard: text, message: `Searching “${place}”…` });
+      try {
+        const response = await fetch(configuration.backendURL + '/api/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: await this.familiar.authorization() },
+          body: JSON.stringify({ query: place }),
+        });
+        const data = await response.json();
+        if (this.dead || this.data.phase !== 'listen') return;
+        if (!response.ok) throw Error(data.error || 'Place search failed.');
+        const found = data.results?.[0];
+        if (!found) return this.endListen(`No place found for “${place}”.`);
+        this.say(`${found.name}까지 안내할게요`);
+        this.startWith(findDestination(found));
+      } catch (error) {
+        if (!this.dead) this.endListen(error.message);
+      }
     },
     back() {
       this.live.stop();
@@ -198,6 +302,13 @@
     },
     onKeyUp(event) {
       if (this.dead || this.hidden) return;
+      if (this.data.phase === 'listen') {
+        if (event.code === 'Backspace' || event.code === 'Enter') {
+          event.preventDefault();
+          this.endListen('');
+        }
+        return;
+      }
       if (this.data.phase === 'guide') {
         if (event.code === 'Backspace' || event.code === 'Enter') {
           event.preventDefault();
@@ -205,7 +316,7 @@
         }
         return;
       }
-      const n = destinations.length;
+      const n = this.data.choices.length;
       if (event.code === 'ArrowUp' || event.code === 'ArrowLeft') {
         event.preventDefault();
         this.setData({ pick: (this.data.pick + n - 1) % n });
@@ -223,12 +334,14 @@
     onHide() {
       this.hidden = true;
       this.live?.stop();
-      if (this.data.phase === 'guide') this.setData({ phase: 'pick', bubble: '', toTurn: '' });
+      this.stopListening();
+      if (this.data.phase !== 'pick') this.setData({ phase: 'pick', bubble: '', toTurn: '' });
     },
     onUnload() {
       this.dead = true;
       clearInterval(this.timer);
       clearTimeout(this.bubbleTimer);
+      this.stopListening();
       this.familiar?.stop();
       this.live?.stop();
     },
@@ -247,6 +360,13 @@
         <text>{{item}}</text>
       </view>
       <text class="hint">Select a destination · Enter to start</text>
+      <text ink:if="{{note}}" class="note">{{note}}</text>
+    </view>
+    <view ink:elif="{{phase === 'listen'}}" class="pick">
+      <text class="hud">{{title}}</text>
+      <text class="listen">{{message}}</text>
+      <text ink:if="{{heard}}" class="note">“{{heard}}”</text>
+      <text class="hint">Try “Take me to Seoul Station” · Enter to cancel</text>
     </view>
     <view ink:else class="guide">
       <canvas
@@ -279,6 +399,8 @@
   .hud { font-size: 14px; color: rgba(64, 255, 94, 0.72); }
   .choice { padding: 10px 14px; font-size: 18px; color: rgba(64, 255, 94, 0.72); border-radius: 6px; border-width: 1px; border-style: solid; border-color: rgba(64, 255, 94, 0.24); }
   .selected { color: #40ff5e; border-color: #40ff5e; background-color: rgba(64, 255, 94, 0.12); }
+  .listen { font-size: 20px; line-height: 26px; }
+  .note { font-size: 13px; color: rgba(64, 255, 94, 0.72); }
   .hint { font-size: 11px; color: rgba(64, 255, 94, 0.48); }
   .guide { width: 100%; height: 100vh; position: relative; }
   .layer { position: absolute; left: 0; top: 0; }

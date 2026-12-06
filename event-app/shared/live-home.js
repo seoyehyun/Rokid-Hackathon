@@ -108,7 +108,13 @@ export function createLiveHome({ api, geo, maps, onUpdate, now = Date.now }) {
       );
     });
   }
-  const body = (p) => ({ latitude: p.coords.latitude, longitude: p.coords.longitude, destinationId: dest.id });
+  const body = (p) => ({
+    latitude: p.coords.latitude,
+    longitude: p.coords.longitude,
+    ...(dest.id === 'custom'
+      ? { destination: { name: dest.name, latitude: dest.latitude, longitude: dest.longitude, address: dest.address } }
+      : { destinationId: dest.id }),
+  });
   const error = (e, id) => {
     if (id === generation && e.name !== 'AbortError')
       emit({ busy: false, message: e.message, error: true, scene: null, arrow: '' });
@@ -161,8 +167,9 @@ export function createLiveHome({ api, geo, maps, onUpdate, now = Date.now }) {
         error(e, id);
       }
     },
-    async navigate(destinationId) {
-      const next = findDestination(destinationId);
+    // `target`: a preset id, a free-form { name, latitude, longitude, address } or nothing (default).
+    async navigate(target) {
+      const next = findDestination(target);
       if (!next) return emit({ busy: false, error: true, message: 'Unknown destination.', scene: null, arrow: '', guide: null });
       dest = next;
       if (maps) {

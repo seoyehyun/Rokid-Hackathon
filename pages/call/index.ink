@@ -527,9 +527,32 @@
         microphoneMode: configuration.microphoneMode ?? 'full-duplex',
         ...(configuration.localTools
           ? {
-              tools: createCallTools((color) => {
-                if (!this.unloaded && this.voice === voice) this.setData({ orbColor: color });
-              }),
+              tools: createCallTools(
+                (color) => {
+                  if (!this.unloaded && this.voice === voice) this.setData({ orbColor: color });
+                },
+                {
+                  // Voice destination: search the place on the backend, then open the navigation page.
+                  find: async (place, signal) => {
+                    const response = await fetch(configuration.backendURL + '/api/search', {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: await this.familiar.authorization(),
+                      },
+                      body: JSON.stringify({ query: place }),
+                      signal,
+                    });
+                    const data = await response.json();
+                    if (!response.ok) throw Error(data.error || 'Place search failed.');
+                    return data.results?.[0] ?? null;
+                  },
+                  open: (found) => {
+                    const dest = encodeURIComponent(JSON.stringify(found));
+                    wx.navigateTo({ url: '/pages/navigation/index?dest=' + dest });
+                  },
+                },
+              ),
             }
           : {}),
       });

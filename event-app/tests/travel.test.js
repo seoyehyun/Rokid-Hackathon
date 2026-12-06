@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { weatherSummary, routeProgress, destination } from '../shared/travel.js';
+import { weatherSummary, routeProgress, destination, customDestination, findDestination } from '../shared/travel.js';
+import { createCallTools } from '../../pages/call/tools.js';
+import { extractPlace } from '../shared/voice-place.js';
 import { createTravelService, coordinates } from '../examples/server/travel.js';
 import { createLiveHome } from '../shared/live-home.js';
 import { sceneFrame } from '../shared/scenes.js';
@@ -288,4 +290,113 @@ test('live navigation sends the chosen preset and reports it', async () => {
   assert.equal(updates[0].title, 'Seoul Station');
   await app.navigate('nope');
   assert.equal(updates.at(-1).error, true);
+});
+
+test('free-form destinations are validated before use', () => {
+  const ok = customDestination({ name: ' 서울역 \n', latitude: 37.55, longitude: 126.97, address: 'Seoul' });
+  assert.equal(ok.id, 'custom');
+  assert.equal(ok.name, '서울역');
+  assert.equal(customDestination({ name: 'x', latitude: 0, longitude: 0 }), null);
+  assert.equal(customDestination({ name: '', latitude: 37.5, longitude: 127 }), null);
+  assert.equal(customDestination({ name: 'x', latitude: '37.5', longitude: 127 }), null);
+  assert.equal(findDestination({ name: 'x', latitude: 99, longitude: 127 }), null);
+  assert.equal(findDestination('seoul-station').id, 'seoul-station');
+});
+
+test('place search is cached, rate limited and returns bounded results', async () => {
+  const calls = [];
+  let clock = now;
+  const svc = createTravelService({
+    now: () => clock,
+    fetcher: async (url) => {
+      calls.push(String(url));
+      return {
+        ok: true,
+        json: async () => [
+          { name: '서울역', display_name: '서울역, 중구, 서울', lat: '37.5546788', lon: '126.9706069' },
+          { display_name: 'Broken', lat: 'x', lon: '1' },
+        ],
+      };
+    },
+  });
+  const r = await svc.search({ query: '서울역' });
+  assert.deepEqual(r.results, [{ name: '서울역', address: '서울역, 중구, 서울', latitude: 37.5546788, longitude: 126.9706069 }]);
+  assert.match(calls[0], /nominatim\.openstreetmap\.org\/search/);
+  assert.match(calls[0], /countrycodes=kr/);
+  await svc.search({ query: '서울역' });
+  assert.equal(calls.length, 1, 'cached');
+  await assert.rejects(() => svc.search({ query: '남산타워' }), { status: 429 });
+  clock += 1500;
+  await svc.search({ query: '남산타워' });
+  assert.equal(calls.length, 2);
+  await assert.rejects(() => svc.search({ query: 'a' }), { status: 400 });
+  await assert.rejects(() => svc.search({}), { status: 400 });
+});
+
+test('routes to a searched free-form destination and rejects invalid ones', async () => {
+  const calls = [];
+  const svc = createTravelService({
+    now: () => now,
+    fetcher: async (url) => {
+      calls.push(String(url));
+      return {
+        ok: true,
+        json: async () => ({
+          code: 'Ok',
+          routes: [{ geometry: { coordinates: route.geometry }, distance: 199, duration: 160, legs: [{ steps: route.steps.map((s) => ({ ...s, maneuver: { type: s.type || 'turn', modifier: s.modifier, location: route.geometry[0] } })) }] }],
+        }),
+      };
+    },
+  });
+  const dest = { name: 'Namsan Tower', latitude: 37.5512, longitude: 126.9882, address: 'Namsan' };
+  const r = await svc.route({ latitude: 37.5536, longitude: 126.9697, destination: dest });
+  assert.equal(r.destination.name, 'Namsan Tower');
+  assert.match(calls[0], /126\.9882,37\.5512/);
+  await assert.rejects(() => svc.route({ latitude: 37.5536, longitude: 126.9697, destination: { ...dest, latitude: 5 } }), { status: 400 });
+});
+
+test('live navigation sends a free-form destination as an object', async () => {
+  const sent = [];
+  const geo = { getCurrentPosition: (ok) => ok({ coords: { ...origin, accuracy: 5 }, timestamp: now }), watchPosition: () => 1, clearWatch() {} };
+  const app = createLiveHome({ geo, now: () => now, api: async (p, b) => (sent.push(b), route), onUpdate() {} });
+  const dest = { name: 'Namsan Tower', latitude: 37.5512, longitude: 126.9882, address: 'Namsan' };
+  await app.navigate(dest);
+  app.stop();
+  assert.equal(sent[0].destinationId, undefined);
+  assert.equal(sent[0].destination.name, 'Namsan Tower');
+  assert.equal(app.destination.name, 'Namsan Tower');
+});
+
+test('voice tool navigateTo searches and opens navigation, and handles no match', async () => {
+  const opened = [];
+  const make = (result) => createCallTools(() => {}, { find: async () => result, open: (d) => opened.push(d) });
+  const tool = (tools) => tools.find((x) => x.name === 'navigateTo');
+  const signal = new AbortController().signal;
+  const hit = { name: '서울역', address: 'Seoul', latitude: 37.55, longitude: 126.97 };
+  assert.deepEqual(await tool(make(hit)).execute({ place: '서울역' }, { signal }), { found: true, name: '서울역', address: 'Seoul' });
+  assert.equal(opened.length, 1);
+  assert.deepEqual(await tool(make(null)).execute({ place: '없는곳' }, { signal }), { found: false });
+  assert.equal(opened.length, 1);
+  assert.equal(createCallTools(() => {}).some((x) => x.name === 'navigateTo'), false);
+});
+
+test('spoken requests reduce to a searchable place name', () => {
+  const cases = {
+    '서울역까지 안내해줘': '서울역',
+    '서울역 가자': '서울역',
+    '남산타워로 가는 길 알려줘': '남산타워',
+    '강남역에 가고 싶어': '강남역',
+    '좀 서울역까지 길안내 해줘요': '서울역',
+    '롯데월드타워 가줘': '롯데월드타워',
+    'Take me to Seoul Station': 'Seoul Station',
+    'navigate to Namsan Tower.': 'Namsan Tower',
+    'How do I get to Gangnam Station?': 'Gangnam Station',
+    서울역: '서울역',
+    가자: '',
+    안내해줘: '',
+    '': '',
+  };
+  for (const [said, place] of Object.entries(cases)) assert.equal(extractPlace(said), place, said);
+  assert.equal(extractPlace(undefined), '');
+  assert.equal(extractPlace('가'.repeat(100)), '');
 });

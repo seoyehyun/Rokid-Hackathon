@@ -178,36 +178,6 @@ export function projectArrow(arrow, camera, lift = 0.04) {
   return { walls: run(arrow.walls, true), tops: run(arrow.tops, false) };
 }
 
-// Backdrop lane lines and building edges as 3D segments [a, b, alpha].
-export function roadSegments(t) {
-  const segs = [];
-  const add = (a, b, al) => segs.push([a, b, al]);
-  for (const x of [-3.2, 3.2]) add([x, 0, 0.3], [x, 0, 90], 0.5);
-  const off = (t * 3) % 6;
-  for (const x of [-1.6, 1.6])
-    for (let z = -off; z < 90; z += 6) add([x, 0, Math.max(0.3, z)], [x, 0, Math.max(0.3, z + 2.6)], 0.28);
-  for (let i = 0; i < 9; i++)
-    for (const sx of [-1, 1]) {
-      const z0 = 6 + i * 9,
-        h = 5 + ((i * 7 + (sx > 0 ? 3 : 0)) % 5) * 2.2,
-        x0 = sx * 5.2,
-        x1 = sx * 9;
-      const c = [
-        [x0, z0],
-        [x1, z0],
-        [x1, z0 + 6],
-        [x0, z0 + 6],
-      ];
-      for (let k = 0; k < 4; k++) {
-        const a = c[k],
-          b = c[(k + 1) % 4];
-        add([a[0], h, a[1]], [b[0], h, b[1]], 0.16);
-        add([a[0], 0, a[1]], [a[0], h, a[1]], 0.16);
-      }
-    }
-  return segs;
-}
-
 // Point `s` metres along a path, continuing straight past its end.
 export function along(path, s) {
   const len = [0];

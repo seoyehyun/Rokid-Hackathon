@@ -2157,7 +2157,6 @@ function drawHud(eff) {
 }
 function draw(t) {
   bctx.clearRect(0, 0, W, H);
-  drawRoad(t);
   const eff = effectiveKind();
   const d0 = 3 + Math.min(S.dist, 200) * 0.012;
   const arrow = buildArrow(eff, d0);
