@@ -7,11 +7,11 @@ import { sceneFrame, idleFrame } from '../../lib/familiar/scenes.js';
 import { createLiveHome } from '../../lib/familiar/live-home.js';
 import { createFamiliarClient } from '../call/familiar.js';
 export default {
- data:{name:defaultPet.name,clock:'',title:'Where shall we go?',message:'Nyangkku is here to help.',detail:'Weather · Walk to Sports Complex Station',mode:'home',busy:false,error:false,arrow:'',focus:0,pairCode:'',sync:'Connecting',foreground:false,width:320,height:180,displayWidth:448,displayHeight:230},
+ data:{name:defaultPet.name,clock:'',title:'Where shall we go?',message:'Nyangkku is here to help.',detail:'Weather · Walking directions',mode:'home',busy:false,error:false,arrow:'',focus:0,pairCode:'',sync:'Connecting',foreground:false,width:320,height:180,displayWidth:448,displayHeight:230},
  onLoad(){
   this.pet=defaultPet;this.hidden=false;
   this.familiar=createFamiliarClient(configuration.backendURL,s=>{if(this.dead)return;this.pet=s.profile;this.setData({name:s.profile.name,pairCode:s.code,sync:s.status||''});});this.familiar.start();
-  this.live=createLiveHome({geo:navigator.geolocation,maps:navigator.maps,api:async(path,body,signal)=>{const auth=await this.familiar.authorization();const timeout=new AbortController();const cancel=()=>timeout.abort();signal?.addEventListener('abort',cancel,{once:true});const timer=setTimeout(cancel,18000);try{const r=await fetch(configuration.backendURL+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},body:JSON.stringify(body),signal:timeout.signal});const data=await r.json();if(!r.ok)throw Error(data.error||'Cannot connect to the server.');return data;}finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}},onUpdate:patch=>{if(this.dead||this.hidden)return;if('scene' in patch){this.scene=patch.scene;delete patch.scene;}this.setData(patch);}});
+  this.live=createLiveHome({geo:navigator.geolocation,api:async(path,body,signal)=>{const auth=await this.familiar.authorization();const timeout=new AbortController();const cancel=()=>timeout.abort();signal?.addEventListener('abort',cancel,{once:true});const timer=setTimeout(cancel,18000);try{const r=await fetch(configuration.backendURL+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},body:JSON.stringify(body),signal:timeout.signal});const data=await r.json();if(!r.ok)throw Error(data.error||'Cannot connect to the server.');return data;}finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}},onUpdate:patch=>{if(this.dead||this.hidden)return;if('scene' in patch){this.scene=patch.scene;delete patch.scene;}this.setData(patch);}});
   this.updateClock();this.clockTimer=setInterval(()=>this.updateClock(),10000);
  },
  onReady(){const w=Math.max(240,window.innerWidth-32),h=Math.max(160,window.innerHeight-100);this.setData({width:320,height:Math.round(320*h/w),displayWidth:w,displayHeight:h});this.renderTimer=setInterval(()=>this.draw(),150);},
@@ -22,7 +22,7 @@ export default {
  },
  home(){this.live.home();this.setData({focus:0});},
  weather(){this.setData({focus:1});void this.live.weather();},
- navigate(){this.setData({focus:2});void this.live.navigate();},
+ navigate(){this.setData({focus:2});this.live.stop();wx.navigateTo({url:'/pages/navigation/index',fail:()=>this.setData({error:true,message:'Cannot open navigation.'})});},
  talk(){this.live.stop();wx.navigateTo({url:'/pages/call/index',fail:()=>this.setData({error:true,message:'Cannot open the conversation screen.'})});},
  activate(){[()=>this.home(),()=>this.weather(),()=>this.navigate(),()=>this.talk()][this.data.focus]();},
  onKeyUp(e){if(e.code==='ArrowDown'||e.code==='ArrowRight'){e.preventDefault();this.setData({focus:(this.data.focus+1)%4});}else if(e.code==='ArrowUp'||e.code==='ArrowLeft'){e.preventDefault();this.setData({focus:(this.data.focus+3)%4});}else if(e.code==='Enter'){e.preventDefault();this.activate();}},

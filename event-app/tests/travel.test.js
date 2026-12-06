@@ -203,3 +203,89 @@ test('pressing navigation again ends the active system session and leaving keeps
   await app2.navigate();
   assert.equal(f.calls.length, 1);
 });
+
+test('navigation emits structured guidance (kind, distance to turn, remaining) and keeps U-turns apart', async () => {
+  const uturnRoute = {
+    ...route,
+    steps: [
+      { distance: 88, modifier: 'straight' },
+      { distance: 111, modifier: 'uturn' },
+      { distance: 0, type: 'arrive' },
+    ],
+  };
+  const p = routeProgress(uturnRoute, { ...origin, accuracy: 5 });
+  assert.equal(p.kind, 'uturn');
+  assert.equal(p.arrow, '↶');
+  const updates = [];
+  const geo = {
+    getCurrentPosition: (ok) => ok({ coords: { ...origin, accuracy: 5 }, timestamp: now }),
+    watchPosition: () => 1,
+    clearWatch() {},
+  };
+  const app = createLiveHome({ geo, now: () => now, api: async () => uturnRoute, onUpdate: (u) => updates.push(u) });
+  await app.navigate();
+  app.stop();
+  const g = updates.findLast((u) => u.guide)?.guide;
+  assert.equal(g.kind, 'uturn');
+  assert.ok(g.toTurn >= 0 && g.remaining > 0 && g.minutes >= 1);
+  const scene = updates.findLast((u) => u.scene)?.scene;
+  assert.ok(['left', 'right', 'forward', 'arrived'].includes(scene.kind), 'character scenes stay on known kinds');
+  app.home();
+  assert.equal(updates.at(-1).guide, null);
+});
+
+test('preset destinations: Seoul Station is routable, unknown ids and far starts are rejected', async () => {
+  const calls = [];
+  const svc = createTravelService({
+    now: () => now,
+    fetcher: async (url) => {
+      calls.push(String(url));
+      return {
+        ok: true,
+        json: async () => ({
+          code: 'Ok',
+          routes: [
+            {
+              geometry: { coordinates: route.geometry },
+              distance: 199,
+              duration: 160,
+              legs: [{ steps: route.steps.map((s) => ({ ...s, maneuver: { type: s.type || 'turn', modifier: s.modifier, location: route.geometry[0] } })) }],
+            },
+          ],
+        }),
+      };
+    },
+  });
+  const seoul = { latitude: 37.5536, longitude: 126.9697 };
+  const r = await svc.route({ ...seoul, destinationId: 'seoul-station' });
+  assert.equal(r.destination.id, 'seoul-station');
+  assert.match(calls[0], /126\.9706069/);
+  await assert.rejects(() => svc.route({ ...seoul, destinationId: 'nowhere' }), { status: 400 });
+  // Sports Complex Station is ~9 km from Seoul Station: allowed; the 30 km rule is per destination.
+  const far = { latitude: 35.1796, longitude: 129.0756, destinationId: 'seoul-station' };
+  await assert.rejects(() => svc.route(far), { status: 400, message: /Seoul Station/ });
+  assert.equal(routeProgress({ ...route, destination: r.destination }, { latitude: 37.511, longitude: 127.071, accuracy: 5 }).text, 'You have arrived at Seoul Station.');
+});
+
+test('live navigation sends the chosen preset and reports it', async () => {
+  const sent = [];
+  const geo = {
+    getCurrentPosition: (ok) => ok({ coords: { ...origin, accuracy: 5 }, timestamp: now }),
+    watchPosition: () => 1,
+    clearWatch() {},
+  };
+  const updates = [];
+  const app = createLiveHome({
+    geo,
+    now: () => now,
+    api: async (path, body) => (sent.push(body), route),
+    onUpdate: (u) => updates.push(u),
+  });
+  await app.navigate('seoul-station');
+  app.stop();
+  assert.equal(sent[0].destinationId, 'seoul-station');
+  assert.equal(app.destination.id, 'seoul-station');
+  assert.equal(updates[0].title, 'Seoul Station');
+  await app.navigate('nope');
+  assert.equal(updates.at(-1).error, true);
+});

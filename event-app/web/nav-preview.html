@@ -2203,8 +2203,8 @@ function drawCat(arrow, t) {
   const total = path.reduce((s2, p, i) => (i ? s2 + Math.hypot(p[0] - path[i - 1][0], p[1] - path[i - 1][1]) : s2), 0);
   const far = along(path, total + 60);                       // where it leaves the screen (arrow direction)
   const S0 = [-0.9, 1.05, d0 - 0.4];                          // hover spot, just before the arrow
-  // Default resting place: small, floating in the top-right corner (fixed on screen, not in the world).
-  const CORNER = { x: W - 88, y: 96, z: 11 };
+  // Default resting place: small, floating in a top corner (fixed on screen): top-right, or top-left for left turn / U-turn.
+  const CORNER = { x: arrow.kind === 'left' || arrow.kind === 'uturn' ? 88 : W - 88, y: 96, z: 11 };   // left turn / U-turn: top-left
   const toS = (w) => project(w);
   const mixS = (a2, b2, k) => (a2 && b2 ? { x: a2.x + (b2.x - a2.x) * k, y: a2.y + (b2.y - a2.y) * k, z: a2.z + (b2.z - a2.z) * k } : null);
   const FARw = [far.x, 1.4, far.z];

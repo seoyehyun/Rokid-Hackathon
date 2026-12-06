@@ -1,5 +1,5 @@
 import { request } from 'node:https';
-import { destination, distance, weatherSummary } from '../../shared/travel.js';
+import { destination as defaultDestination, distance, findDestination, weatherSummary } from '../../shared/travel.js';
 const fail = (status, message) => {
   throw Object.assign(Error(message), { status });
 };
@@ -84,9 +84,11 @@ export function createTravelService({ fetcher = providerFetch, now = Date.now } 
     },
     async route(body) {
       const p = coordinates(body);
+      const destination = findDestination(body.destinationId ?? defaultDestination.id);
+      if (!destination) fail(400, 'Unknown destination.');
       if (distance(p, destination) > 30000)
-        fail(400, 'Start walking navigation within 30 km of Sports Complex Station.');
-      const key = `r:${p.latitude.toFixed(4)},${p.longitude.toFixed(4)}`;
+        fail(400, `Start walking navigation within 30 km of ${destination.short}.`);
+      const key = `r:${destination.id}:${p.latitude.toFixed(4)},${p.longitude.toFixed(4)}`;
       if (cache.get(key)?.until > now()) return cache.get(key).data;
       if (now() < nextRoute) fail(429, 'Checking the route. Please try again shortly.');
       nextRoute = now() + 1100;
