@@ -66,15 +66,15 @@ export function createFamiliarClient(baseURL, onUpdate) {
         emit({
           paired: true,
           visitor: room?.participants.find((p) => p.petId !== profile.petId),
-          status: '연결됨',
+          status: 'Connected',
         });
       } else {
         code = credential.code || '';
-        emit({ paired: false, status: '서버 연결됨 · 휴대폰에서 코드 입력', visitor: null });
+        emit({ paired: false, status: 'Server connected · enter the code on your phone', visitor: null });
         if (credential.codeExpires < Date.now()) credential = null;
       }
     } catch {
-      emit({ status: '서버 연결 실패 · 다시 연결 중' });
+      emit({ status: 'Server unavailable · reconnecting' });
     } finally {
       busy = false;
       if (!stopped) timer = setTimeout(tick, 3000);
