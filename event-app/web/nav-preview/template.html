@@ -231,10 +231,9 @@ function along(path, s) {
   const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1;
   return { x: a[0] + tx * k, z: a[1] + tz * k, tx: tx / tl, tz: tz / tl };
 }
-// Cycle: stand on the arrow -> fly out along it and leave the screen -> come back and land on the arrow
-// -> stand there for a while -> fly again.
+// Cycle: hover near the viewer -> fly out along the arrow and leave the screen -> come back from the same
+// side to a near corner -> float there for a while -> fly again.
 const HOV = 1.0, FLY = 3.2, OFF = 0.8, RET = 3.0, IDLE = 6.0, CYC = HOV + FLY + OFF + RET + IDLE;
-const ARROW_TOP = 0.5 + 0.04;   // top face height (thickness + hover lift)
 const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 const lerp3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 function drawCat(arrow, t) {
@@ -242,37 +241,47 @@ function drawCat(arrow, t) {
   const el = (performance.now() - S.flightStart) / 1000 * S.speed;
   if (el < 0) return;
   let cyc = Math.floor(el / CYC), local = el - cyc * CYC;
-  if (!S.loop && cyc >= 1) { cyc = 1; local = HOV + FLY + OFF + RET + 0.5 + (el % 1); }   // parked on the arrow
+  if (!S.loop && cyc >= 1) { cyc = 1; local = HOV + FLY + OFF + RET + 0.5 + (el % 1); }   // parked in the corner
   const path = arrow.path, d0 = path[0][1];
+  if (arrow.kind === 'arrived') {                              // stopped: stay and stand on the stop shape
+    const st = along(path, 1.7), pos = [st.x, 0.54 + 0.66 + 0.015 * Math.sin(el * 2.2), st.z], p = project(pos);
+    if (!p) return;
+    const wpx = Math.max(6, F * 1.7 / p.z), hpx = wpx * 270 / 360;
+    drawPet(tctx, defaultPet, { width: 360, height: 270, time: t, state: 'idle', yaw: 0.3 * Math.sin(el * 0.9), green: S.mono, outline: false });
+    fctx.drawImage(tile, p.x - wpx / 2, p.y - hpx / 2, wpx, hpx);
+    return;
+  }
   const total = path.reduce((s2, p, i) => (i ? s2 + Math.hypot(p[0] - path[i - 1][0], p[1] - path[i - 1][1]) : s2), 0);
   const far = along(path, total + 60);                       // where it leaves the screen (arrow direction)
-  // Resting spot: standing on top of the guidance shape (feet on its top face).
-  const standS = arrow.kind === 'arrived' ? 1.7 : 1.3, st = along(path, standS);
-  const C = [st.x, ARROW_TOP + 0.66, st.z];
+  const exitSide = far.x < -10 ? -1 : far.x > 10 ? 1 : 0;
+  const S0 = [-0.9, 1.05, d0 - 0.4];                          // hover spot, just before the arrow
+  const C = [(exitSide || 1) * 1.7, 0.85, 3.4];               // near corner, on the side it left from
   const FAR = [far.x, 1.4, far.z];
-  let pos, yaw = 0, state = 'idle';
-  const breathe = 0.015 * Math.sin(el * 2.2);
+  let pos, yaw = 0, state = 'idle', alpha = 1;
+  const bob = 0.1 * Math.sin(el * 3.1);
   if (local < HOV) {
-    pos = C; state = 'wave'; yaw = 0.3 * Math.sin(el * 3);
+    const k = ease(local / HOV);
+    pos = cyc === 0 ? S0 : lerp3(C, S0, k);
+    state = 'wave';
   } else if (local < HOV + FLY) {
     const u = (local - HOV) / FLY, s = Math.pow(u, 1.7) * (total + 60), a = along(path, s);
     const join = ease(u * 4), turn = ease(u * 3);
-    pos = [C[0] + (a.x - C[0]) * join, C[1] + (1.05 - C[1] + 0.35 * Math.min(1, u * 2)) * join, C[2] + (a.z - C[2]) * join];
+    pos = [S0[0] + (a.x - S0[0]) * join, S0[1] + 0.35 * Math.min(1, u * 2), S0[2] + (a.z - S0[2]) * join];
     yaw = (Math.PI + 0.5 * a.tx) * turn; state = 'running';
   } else if (local < HOV + FLY + OFF) {
     return;                                                   // off screen
   } else if (local < HOV + FLY + OFF + RET) {
     const u = (local - HOV - FLY - OFF) / RET, k = 1 - Math.pow(1 - u, 2.2);
     pos = lerp3(FAR, C, k);
-    yaw = Math.PI * (1 - ease((u - 0.45) / 0.55)); state = 'running';   // turns to face us as it lands
+    yaw = Math.PI * (1 - ease((u - 0.45) / 0.55)); state = 'running';   // turns to face us on arrival
   } else {
-    pos = C; state = 'idle'; yaw = 0.3 * Math.sin(el * 0.9);
+    pos = C; state = 'idle'; yaw = 0.35 * Math.sin(el * 0.9);
   }
-  const p = project([pos[0], pos[1] + (local >= HOV + FLY + OFF + RET || local < HOV ? breathe : 0), pos[2]]);
+  const p = project([pos[0], pos[1] + (local >= HOV + FLY + OFF + RET || local < HOV ? bob : 0), pos[2]]);
   window.__cat = { el, local, pos, p };
   if (!p) return;
   const wpx = Math.max(6, F * 1.7 / p.z), hpx = wpx * 270 / 360;
-  fctx.globalAlpha = 1;
+  fctx.globalAlpha = alpha;
   drawPet(tctx, defaultPet, { width: 360, height: 270, time: t, state, yaw, green: S.mono, outline: false });
   fctx.drawImage(tile, p.x - wpx / 2, p.y - hpx / 2, wpx, hpx);
   fctx.globalAlpha = 1;
