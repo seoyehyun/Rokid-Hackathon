@@ -67,6 +67,21 @@ export function bearerAuthorizer(token) {
 }
 
 /** Client authentication and session-scoped cloud callback authentication are separate. */
+/** A box in 0..1 photo coordinates with a plausible size, as sent for outlining. */
+function validBox(box) {
+  const keys = ['x', 'y', 'width', 'height'];
+  return (
+    !!box &&
+    typeof box === 'object' &&
+    Object.keys(box).length === 4 &&
+    keys.every((key) => Number.isFinite(box[key]) && box[key] >= 0 && box[key] <= 1) &&
+    box.x + box.width <= 1.001 &&
+    box.y + box.height <= 1.001 &&
+    box.width >= 0.01 &&
+    box.height >= 0.01
+  );
+}
+
 export function createVoiceHandler({ service, authorize, allowedOrigins = [], log = () => {} }) {
   if (typeof authorize !== 'function')
     throw new TypeError('An application authorizer is required.');
@@ -131,14 +146,40 @@ export function createVoiceHandler({ service, authorize, allowedOrigins = [], lo
         return reply(200, await relay.invoke(await readBody(request)));
       }
       const photoRoute = /^\/voice\/sessions\/([\da-f-]{36})\/photo$/.exec(path);
+      const trackRoute = /^\/voice\/sessions\/([\da-f-]{36})\/track$/.exec(path);
+      const outlineRoute = /^\/voice\/sessions\/([\da-f-]{36})\/outline$/.exec(path);
       const hasBody =
         request.headers['transfer-encoding'] || Number(request.headers['content-length'] ?? 0) > 0;
-      if (hasBody && path !== '/voice/sessions' && toolRoute?.[2] !== 'result' && !photoRoute) {
+      if (
+        hasBody &&
+        path !== '/voice/sessions' &&
+        toolRoute?.[2] !== 'result' &&
+        !photoRoute &&
+        !outlineRoute &&
+        !trackRoute
+      ) {
         response.setHeader('Connection', 'close');
         throw new ServiceError(413, 'BODY_NOT_ALLOWED');
       }
       const owner = await authorize(request);
       if (typeof owner !== 'string' || !owner) throw new ServiceError(401, 'UNAUTHORIZED');
+      if (outlineRoute) {
+        const box = await readBody(request);
+        if (!validBox(box)) throw new ServiceError(400, 'INVALID_OUTLINE_BOX');
+        return reply(200, await service.outline(outlineRoute[1], owner, box));
+      }
+      if (trackRoute) {
+        const body = await readBody(request, Math.ceil((8 * 1024 * 1024) / 3) * 4 + 1024, 15000);
+        if (
+          !body ||
+          typeof body !== 'object' ||
+          Object.keys(body).length !== 2 ||
+          typeof body.image !== 'string' ||
+          !validBox(body.box)
+        )
+          throw new ServiceError(400, 'INVALID_TRACK_REQUEST');
+        return reply(200, await service.track(trackRoute[1], owner, body.image, body.box));
+      }
       if (photoRoute) {
         // Accept an 8 MiB camera image as base64 JSON. Other routes retain the 64 KiB limit.
         const body = await readBody(request, Math.ceil((8 * 1024 * 1024) / 3) * 4 + 128, 15000);

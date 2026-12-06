@@ -43,6 +43,7 @@
       speakerMuted: false,
       clock: '00:00',
       orbColor: 'default',
+      focusStyle: '', focusLabel: '', focusPoly: false, focusW: 480, focusH: 352, labelStyle: '', petPos: '',
       pressed: '',
       captionSpeaker: '',
       captionLines: [],
@@ -234,6 +235,127 @@
       this.petMood = moodFor('idle');
       this.petTimer = setInterval(() => this.drawPet(), 90);
     },
+    // The character walks next to the object the voice agent just described and outlines it.
+    // Box values are fractions of the shared photo; the lens is assumed to match the camera view.
+    // Place the outline and the character for a box (fractions of the photo). The box is padded a
+    // little so the outline still covers the object if the wearer's head moved.
+    showFocus(box, label) {
+      const W = (typeof window !== 'undefined' ? window.innerWidth : this.windowInfo?.windowWidth) || 480;
+      const H = (typeof window !== 'undefined' ? window.innerHeight : this.windowInfo?.windowHeight) || 352;
+      const padX = box.width * 0.08 + 0.012, padY = box.height * 0.08 + 0.012;
+      const px = Math.max(0, box.x - padX), py = Math.max(0, box.y - padY);
+      const left = Math.round(px * W), top = Math.round(py * H);
+      const width = Math.round(Math.min(1 - px, box.width + 2 * padX) * W);
+      const height = Math.round(Math.min(1 - py, box.height + 2 * padY) * H);
+      const reach = 56; // pet half-size, so it stands beside the box instead of covering it
+      const side = left - reach >= 16 ? left - reach : Math.min(W - reach, left + width + reach);
+      const homeX = 16 + this.data.petWidth / 2, homeY = 59 + this.data.petHeight / 2;
+      this.petTarget = {
+        x: Math.max(-homeX + reach, Math.min(side - homeX, W - reach - homeX)),
+        y: Math.max(-homeY + reach, Math.min(top + height / 2 - homeY, H - reach - homeY)),
+      };
+      const data = {
+        focusW: W, focusH: H,
+        focusStyle: `left:${left}px;top:${top}px;width:${width}px;height:${height}px;`,
+        labelStyle: `left:${left}px;top:${Math.max(0, top - 22)}px;`,
+      };
+      if (label !== undefined) data.focusLabel = label;
+      this.setData(data);
+    },
+    // The character walks next to the object the voice agent just described and outlines it.
+    focusObject(label, box) {
+      clearTimeout(this.focusTimer);
+      clearTimeout(this.trackTimer);
+      this.trackController?.abort();
+      this.focusTimer = setTimeout(() => this.clearFocus(), 20000);
+      this.focusPolygon = null;
+      this.focusBox = box;
+      const token = (this.focusToken = (this.focusToken || 0) + 1);
+      this.setData({ focusPoly: false });
+      this.showFocus(box, String(label || ''));
+      // Upgrade the box to the object's real outline when the backend has a segmentation model.
+      const sessionId = this.photoSessionId;
+      if (sessionId && this.backend?.outline) {
+        this.backend.outline({ sessionId, box })
+          .then((result) => result?.polygon && this.applyOutline(result.polygon, token))
+          .catch(() => {});
+      }
+      this.scheduleTrack(token, 0);
+    },
+    applyOutline(polygon, token) {
+      if (this.unloaded || this.focusToken !== token) return;
+      const xs = polygon.map((p) => p[0]), ys = polygon.map((p) => p[1]);
+      const x = Math.min(...xs), y = Math.min(...ys);
+      const bounds = { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+      this.focusPolygon = polygon;
+      this.focusBox = bounds; // the next refresh looks for the object where it was last seen
+      this.showFocus(bounds);
+      this.setData({ focusPoly: true });
+      setTimeout(() => this.drawFocus(token), 60);
+    },
+    // While the character explains, re-photograph the scene a few times so the outline follows the
+    // object if the wearer turned their head. These photos go to the backend only, not the voice agent.
+    scheduleTrack(token, count) {
+      if (configuration.objectTracking === false || !this.data.inkCamera || count >= 4) return;
+      clearTimeout(this.trackTimer);
+      this.trackTimer = setTimeout(() => void this.refreshFocus(token, count), 4000);
+    },
+    async refreshFocus(token, count) {
+      this.trackTimer = null;
+      if (this.unloaded || this.pageHidden || this.focusToken !== token || !this.photoSessionId) return;
+      if (this.photoController || this.data.photoBusy || this.trackController) return this.scheduleTrack(token, count + 1);
+      const controller = new AbortController();
+      this.trackController = controller;
+      try {
+        this.setData({ cameraOpen: true });
+        if (!(await waitForCamera(controller.signal))) return;
+        const image = await captureInkPhoto(wx, controller.signal);
+        this.closeViewfinder();
+        if (this.focusToken !== token) return;
+        const result = await this.backend.track({ sessionId: this.photoSessionId, image, box: this.focusBox, signal: controller.signal });
+        if (result?.polygon) this.applyOutline(result.polygon, token);
+      } catch {
+        // Keep the previous outline; the next refresh may succeed.
+      } finally {
+        if (this.trackController === controller) this.trackController = null;
+        this.closeViewfinder();
+        // The outline canvas is recreated when the viewfinder closes, so draw it again.
+        if (this.focusToken === token) {
+          setTimeout(() => this.drawFocus(token), 80);
+          this.scheduleTrack(token, count + 1);
+        }
+      }
+    },
+    async captureSurroundings() {
+      if (this.unloaded || this.pageHidden || !this.data.canControl || !this.photoSessionId)
+        return { captured: false, reason: 'camera unavailable' };
+      if (this.photoController || this.data.photoBusy) return { captured: false, reason: 'camera busy' };
+      this.lastPhotoOk = false;
+      // The tool call must answer within a few seconds, so stop waiting after 7 s.
+      await Promise.race([this.takePhoto(), new Promise((resolve) => setTimeout(resolve, 7000))]);
+      return this.lastPhotoOk ? { captured: true } : { captured: false, reason: 'photo failed or timed out' };
+    },
+    drawFocus(token) {
+      if (this.unloaded || this.focusToken !== token || !this.focusPolygon) return;
+      const ctx = wx.createCanvasContext('focus');
+      if (!ctx) return;
+      const { focusW: W, focusH: H } = this.data;
+      ctx.clearRect(0, 0, W, H);
+      ctx.strokeStyle = '#40ff5e'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      this.focusPolygon.forEach(([x, y], i) => (i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H)));
+      ctx.closePath(); ctx.stroke(); ctx.flush();
+    },
+    clearFocus() {
+      clearTimeout(this.focusTimer);
+      clearTimeout(this.trackTimer);
+      this.focusTimer = this.trackTimer = null;
+      this.trackController?.abort();
+      this.petTarget = { x: 0, y: 0 };
+      this.focusToken = (this.focusToken || 0) + 1;
+      this.focusPolygon = null;
+      if (!this.unloaded && this.data.focusStyle) this.setData({ focusStyle: '', focusLabel: '', focusPoly: false });
+    },
     drawPet() {
       if (this.unloaded || this.pageHidden) return;
       const ctx = wx.createCanvasContext('pet');
@@ -242,6 +364,13 @@
       const phase = this.visitor ? 'encounter' : this.data.phase === 'failed' ? 'error' : this.data.micMuted ? 'muted' : this.data.phase;
       const width = this.data.petWidth, height = this.data.petHeight;
       const dt=Math.min(1,(Date.now()-(this.petLast || Date.now()))/1000); this.petLast=Date.now();
+      const off = this.petOff || (this.petOff = { x: 0, y: 0 }), goal = this.petTarget || { x: 0, y: 0 };
+      const k = 1 - Math.exp(-dt * 4);
+      off.x += (goal.x - off.x) * k; off.y += (goal.y - off.y) * k;
+      if (Math.abs(off.x - (this.petShown?.x ?? 0)) > 1 || Math.abs(off.y - (this.petShown?.y ?? 0)) > 1) {
+        this.petShown = { x: off.x, y: off.y };
+        this.setData({ petPos: `left:${Math.round(16 + off.x)}px;top:${Math.round(59 + off.y)}px;` });
+      }
       this.pose=blend(this.pose,motion(phase,t,this.petSpeech || 0,this.petProfile?.behavior?.energy ?? .5),1-Math.exp(-dt*12));
       try {
         if(configuration.renderer === 'ascii') throw Error('ASCII selected');
@@ -268,6 +397,9 @@
     onUnload() {
       this.unloaded = true;
       this.familiar?.stop();
+      clearTimeout(this.focusTimer);
+      clearTimeout(this.trackTimer);
+      this.trackController?.abort();
       if (this.petTimer != null) clearInterval(this.petTimer);
       this.petTimer = null;
       void this.releaseForExit();
@@ -329,8 +461,10 @@
       const controller = new AbortController();
       this.photoController = controller;
       const signal = controller.signal;
+      this.lastPhotoOk = false;
       this.press('photo');
       this.photoNoticeUntil = 0;
+      this.clearFocus();
       this.setData({ photoBusy: true, cameraOpen: useInk, photoStatus: 'Taking photo…' });
       this.photoTimer = setTimeout(() => {
         if (this.photoController !== controller) return;
@@ -381,7 +515,10 @@
           sessionId, image, signal,
           ...(useInk ? { capturePhase: 'ink-camera' } : this.data.photoFirstTrial ? { capturePhase: beforeCall ? 'before-call' : 'during-call' } : {}),
         });
-        if (!signal.aborted) this.photoNotice('Photo received. Ask your question.');
+        if (!signal.aborted) {
+          this.lastPhotoOk = true;
+          this.photoNotice('Photo received. Ask your question.');
+        }
       } catch (error) {
         if (signal.aborted) return;
         let message = sending ? 'Could not send photo. Try again.' : 'Could not take photo. Try again.';
@@ -527,9 +664,15 @@
         microphoneMode: configuration.microphoneMode ?? 'full-duplex',
         ...(configuration.localTools
           ? {
-              tools: createCallTools((color) => {
-                if (!this.unloaded && this.voice === voice) this.setData({ orbColor: color });
-              }),
+              tools: createCallTools(
+                (color) => {
+                  if (!this.unloaded && this.voice === voice) this.setData({ orbColor: color });
+                },
+                (label, box) => {
+                  if (!this.unloaded && this.voice === voice) this.focusObject(label, box);
+                },
+                () => this.captureSurroundings(),
+              ),
             }
           : {}),
       });
@@ -631,7 +774,10 @@
 <page>
   <view ink:if="{{closing}}" class="screen closing-screen"><text class="prompt">Closing…</text></view>
   <view ink:else class="screen tone-{{orbColor}}" bindtap="activateSelection">
-    <canvas id="pet" class="pet {{(readingCaptions || cameraOpen) ? 'pet-hidden' : ''}}" width="{{petWidth}}" height="{{petHeight}}" style="width: {{petWidth}}px; height: {{petHeight}}px;"></canvas>
+    <canvas id="pet" class="pet {{(readingCaptions || cameraOpen) ? 'pet-hidden' : ''}}" width="{{petWidth}}" height="{{petHeight}}" style="width: {{petWidth}}px; height: {{petHeight}}px; {{petPos}}"></canvas>
+    <canvas ink:if="{{focusPoly && !cameraOpen}}" id="focus" class="focus-canvas" width="{{focusW}}" height="{{focusH}}" style="width: {{focusW}}px; height: {{focusH}}px;"></canvas>
+    <view ink:if="{{focusStyle && !focusPoly && !cameraOpen}}" class="focus-box" style="{{focusStyle}}"></view>
+    <text ink:if="{{focusStyle && !cameraOpen}}" class="focus-label" style="{{labelStyle}}">{{focusLabel}}</text>
     <view ink:if="{{!active && !reviewAfterCall}}" class="home-heading">
       <view class="home-title">
         <text class="name">{{petName}}</text>
@@ -762,6 +908,9 @@
   .agent-state { gap: 5px; }
   .body { width: 100%; flex: 1; min-height: 0; justify-content: flex-end; }
   .pet { position: absolute; left: 16px; top: 59px; }
+  .focus-box { position: absolute; box-sizing: border-box; border-width: 2px; border-style: solid; border-color: #40ff5e; border-radius: 8px; }
+  .focus-canvas { position: absolute; left: 0; top: 0; }
+  .focus-label { position: absolute; font-size: 14px; line-height: 18px; color: #40ff5e; }
   .pet-hidden { display: none; }
   .body { justify-content: flex-end; padding-bottom: 10px; }
   .caption-body { justify-content: flex-start; }

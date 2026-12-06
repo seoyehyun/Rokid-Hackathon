@@ -9,6 +9,9 @@ export default {
   localTools: false,
   // Compare the same camera capture before and during a voice call.
   photoFirstTrial: false,
+  // Re-photograph a few times while the character explains an object so its outline follows head
+  // movement. Set false if the repeated camera preview is distracting.
+  objectTracking: true,
   // Select 'image-capture' for the older Web ImageCapture path.
   cameraCapture: 'ink-camera',
   // Use a host with echo cancellation or headphones. Otherwise use 'half-duplex'.
