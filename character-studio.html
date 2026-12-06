@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Rokid 캐릭터 스튜디오</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#14161a; --panel:#1b1e24; --card:#222630; --line:#2d323d; --txt:#e8ebf0; --dim:#98a1b3; --acc:#7cf59a; --acc2:#ffb86b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font-family: system-ui,"Malgun Gothic",sans-serif; font-size:14px; }
+  .app { display:grid; grid-template-columns: 460px 1fr; height:100vh; }
+  .left { background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  .tabs { display:flex; border-bottom:1px solid var(--line); }
+  .tabs button { flex:1; background:none; border:0; color:var(--dim); padding:14px 6px; cursor:pointer; font-size:13px; border-bottom:2px solid transparent; }
+  .tabs button[aria-selected="true"] { color:var(--acc); border-bottom-color:var(--acc); font-weight:600; }
+  .pane { overflow:auto; padding:16px; flex:1; min-height:0; display:none; }
+  .pane.on { display:block; }
+  h3 { font-size:12px; letter-spacing:.04em; color:var(--dim); text-transform:uppercase; margin:18px 0 8px; font-weight:600; }
+  h3:first-child { margin-top:0; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:12.5px; cursor:pointer; }
+  .chip[aria-pressed="true"] { background:var(--acc); color:#06210f; border-color:var(--acc); font-weight:700; }
+  .row { display:flex; align-items:center; gap:10px; margin:6px 0; }
+  .row label { width:92px; color:var(--dim); font-size:12.5px; }
+  .row input[type=range] { flex:1; accent-color:var(--acc); }
+  .row output { width:38px; text-align:right; color:var(--dim); font-variant-numeric:tabular-nums; font-size:12px; }
+  .colors { display:grid; grid-template-columns: repeat(3,1fr); gap:8px; }
+  .colors label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--dim); }
+  .colors input { width:100%; height:32px; border:1px solid var(--line); border-radius:6px; background:none; padding:0; }
+  .swatches { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .swatch { width:24px; height:24px; border-radius:50%; border:2px solid var(--line); cursor:pointer; }
+  .presets { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .pcard { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:8px; cursor:pointer; text-align:left; color:var(--txt); }
+  .pcard:hover, .pcard[aria-pressed="true"] { border-color:var(--acc); }
+  .pcard canvas { width:100%; aspect-ratio:1; border-radius:8px; display:block; background:#0e1013; }
+  .pcard b { display:block; margin-top:8px; font-size:14px; }
+  .pcard span { display:block; font-size:12px; color:var(--dim); margin-top:2px; line-height:1.45; }
+  .btn { background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:8px 12px; cursor:pointer; font-size:13px; }
+  .btn.primary { background:var(--acc); color:#06210f; border-color:var(--acc); font-weight:700; }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; }
+  .agrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(88px,1fr)); gap:8px; }
+  .asset { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:4px; cursor:pointer; color:var(--txt); text-align:center; }
+  .asset:hover { border-color:var(--acc); }
+  .asset[aria-pressed="true"] { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset; }
+  .asset canvas { width:100%; aspect-ratio:1; display:block; border-radius:7px; background:#0e1013; }
+  .asset small { display:block; font-size:11.5px; color:var(--dim); padding:4px 0 2px; }
+  .right { display:flex; flex-direction:column; min-width:0; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; padding:12px 18px; border-bottom:1px solid var(--line); }
+  .bar .grp { display:flex; gap:6px; align-items:center; }
+  .seg button { background:var(--card); color:var(--dim); border:1px solid var(--line); padding:7px 13px; cursor:pointer; font-size:13px; }
+  .seg button:first-child { border-radius:8px 0 0 8px; } .seg button:last-child { border-radius:0 8px 8px 0; }
+  .seg button[aria-pressed="true"] { background:var(--acc); color:#06210f; border-color:var(--acc); font-weight:700; }
+  .toggle { display:flex; align-items:center; gap:6px; color:var(--dim); font-size:13px; cursor:pointer; }
+  .stage { flex:1; display:flex; align-items:center; justify-content:center; padding:18px; min-height:0; }
+  .stage canvas { max-width:100%; max-height:100%; aspect-ratio:720/528; border-radius:16px; border:1px solid var(--line); cursor:grab; touch-action:none; }
+  .note { font-size:13px; line-height:1.65; color:#c4cad6; }
+  .note b { color:var(--txt); }
+  .note ul { margin:6px 0 12px; padding-left:18px; }
+  textarea { width:100%; height:150px; background:#0e1013; color:#cfe; border:1px solid var(--line); border-radius:8px; padding:8px; font-family:ui-monospace,Consolas,monospace; font-size:11.5px; }
+  details.tw { margin:8px 0 2px; background:#171a20; border:1px solid var(--line); border-radius:8px; padding:6px 10px; }
+  details.tw summary { cursor:pointer; color:var(--acc); font-size:12.5px; padding:2px 0; }
+  details.tw .row label { width:58px; }
+  details.tw .row { margin:3px 0; }
+  .name { background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:7px 10px; font-size:14px; width:150px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="left">
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="presets" aria-selected="true">프리셋 5종</button>
+      <button role="tab" data-tab="custom" aria-selected="false">커스텀</button>
+      <button role="tab" data-tab="assets" aria-selected="false">에셋 라이브러리</button>
+      <button role="tab" data-tab="study" aria-selected="false">비율 연구</button>
+    </div>
+
+    <section class="pane on" id="pane-presets">
+      <h3>캐릭터성이 다른 기본 캐릭터 (오리지널)</h3>
+      <div class="presets" id="presets"></div>
+      <div class="btns"><button class="btn primary" id="rand">🎲 랜덤 생성</button></div>
+    </section>
+
+    <section class="pane" id="pane-custom">
+      <div class="row"><label>이름</label><input class="name" id="cname"></div>
+      <div id="cats"></div>
+      <h3>비율 · 얼굴 배치</h3>
+      <div id="sliders"></div>
+      <div class="btns"><button class="btn" id="chiiProp">치이카와풍 비율 적용</button></div>
+      <h3>색상</h3>
+      <div class="colors" id="colors"></div>
+      <div class="swatches" id="swatches"></div>
+      <h3>저장 / 불러오기</h3>
+      <textarea id="json" spellcheck="false"></textarea>
+      <div class="btns">
+        <button class="btn" id="copy">JSON 복사</button>
+        <button class="btn" id="load">불러오기</button>
+        <button class="btn" id="dl">파일 저장</button>
+      </div>
+    </section>
+
+    <section class="pane" id="pane-assets">
+      <div class="note">부위별 에셋을 클릭하면 지금 캐릭터에 바로 적용됩니다. 모든 에셋은 구·원뿔·원통·상자·토러스·다각형 같은 <b>기본 도형</b>을 조합해 만듭니다.</div>
+      <div id="assetlib"></div>
+    </section>
+
+    <section class="pane" id="pane-study">
+      <div class="note" id="study"></div>
+    </section>
+  </aside>
+
+  <main class="right">
+    <div class="bar">
+      <div class="grp seg" id="states">
+        <button data-s="idle" aria-pressed="true">대기</button>
+        <button data-s="listening" aria-pressed="false">듣는 중</button>
+        <button data-s="speaking" aria-pressed="false">말하는 중</button>
+      </div>
+      <div class="grp seg" id="modes">
+        <button data-m="color" aria-pressed="true">풀컬러</button>
+        <button data-m="mono" aria-pressed="false">초록 단색(안경)</button>
+      </div>
+      <div class="grp">
+        <label class="toggle"><input type="checkbox" id="outline" checked>외곽선</label>
+        <label class="toggle"><input type="checkbox" id="guides">비율 가이드</label>
+        <label class="toggle">삼각형 크기
+          <input type="range" id="tri" min="0.2" max="0.8" step="0.02" value="0.4" style="width:110px;accent-color:#7cf59a"><span id="triv" style="width:34px;color:#98a1b3">0.40</span>
+        </label>
+      </div>
+    </div>
+    <div class="stage"><canvas id="stage" width="720" height="528"></canvas></div>
+  </main>
+</div>
+
+<script>
+/* =====================================================================
+   1. math
+   ===================================================================== */
+const G = '64,255,94';
+const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const rotX = (v, a) => { const c = Math.cos(a), s = Math.sin(a); return [v[0], v[1] * c - v[2] * s, v[1] * s + v[2] * c]; };
+const rotY = (v, a) => { const c = Math.cos(a), s = Math.sin(a); return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c]; };
+const rotZ = (v, a) => { const c = Math.cos(a), s = Math.sin(a); return [v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]]; };
+const LIGHT = norm([-0.45, 0.65, 0.6]);
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const hex = h => { let t = h.slice(1); if (t.length === 3) t = t.split('').map(c => c + c).join(''); const n = parseInt(t, 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+
+/* =====================================================================
+   2. primitive meshes (all low-poly triangle soups)
+   ===================================================================== */
+const MESH_CACHE = new Map();
+function finish(tris, convex) {
+  const sgn = tris.map(([a, b, c]) => {
+    if (!convex) return 1;
+    const n = cross(sub(b, a), sub(c, a)), g = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+    return dot(n, g) < 0 ? -1 : 1;
+  });
+  const cen = tris.map(([a, b, c]) => [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3]);
+  return { tris, sgn, cen, convex };
+}
+function icoTris(n) {
+  const q = (1 + Math.sqrt(5)) / 2;
+  const V = [[-1, q, 0], [1, q, 0], [-1, -q, 0], [1, -q, 0], [0, -1, q], [0, 1, q], [0, -1, -q], [0, 1, -q], [q, 0, -1], [q, 0, 1], [-q, 0, -1], [-q, 0, 1]].map(norm);
+  const F = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  let f = F.map(([a, b, c]) => [V[a], V[b], V[c]]);
+  const mid = (a, b) => norm([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]);
+  for (let i = 0; i < n; i++) { const o = []; for (const [a, b, c] of f) { const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a); o.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]); } f = o; }
+  return f;
+}
+const ring = (n, y, r = 1) => Array.from({ length: n }, (_, i) => { const a = (Math.PI * 2 * i) / n; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
+function torusTris(r, segU, segV, u0, u1) {
+  const P = (u, v) => [(1 + r * Math.cos(v)) * Math.cos(u), (1 + r * Math.cos(v)) * Math.sin(u), r * Math.sin(v)], T = [];
+  for (let i = 0; i < segU; i++) for (let j = 0; j < segV; j++) {
+    const ua = u0 + ((u1 - u0) * i) / segU, ub = u0 + ((u1 - u0) * (i + 1)) / segU, va = (Math.PI * 2 * j) / segV, vb = (Math.PI * 2 * (j + 1)) / segV;
+    const a = P(ua, va), b = P(ub, va), c = P(ub, vb), d = P(ua, vb); T.push([a, b, c], [a, c, d]);
+  }
+  return T;
+}
+function prismTris(poly, dz) {
+  const cx = poly.reduce((s, p) => s + p[0], 0) / poly.length, cy = poly.reduce((s, p) => s + p[1], 0) / poly.length, T = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    T.push([[cx, cy, dz], [a[0], a[1], dz], [b[0], b[1], dz]], [[cx, cy, -dz], [b[0], b[1], -dz], [a[0], a[1], -dz]]);
+    T.push([[a[0], a[1], dz], [a[0], a[1], -dz], [b[0], b[1], -dz]], [[a[0], a[1], dz], [b[0], b[1], -dz], [b[0], b[1], dz]]);
+  }
+  return T;
+}
+const POLY = {
+  star: Array.from({ length: 10 }, (_, i) => { const a = Math.PI / 2 + (Math.PI * i) / 5, r = i % 2 ? 0.45 : 1; return [Math.cos(a) * r, Math.sin(a) * r]; }),
+  heart: Array.from({ length: 16 }, (_, i) => { const t = (Math.PI * 2 * i) / 16; return [(16 * Math.pow(Math.sin(t), 3)) / 17, (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 17 + 0.05]; }),
+  diamond: [[0, 1], [0.6, 0], [0, -1], [-0.6, 0]],
+  leaf: [[0, 1], [0.5, 0.25], [0.42, -0.5], [0, -1], [-0.42, -0.5], [-0.5, 0.25]],
+  drop: [[0, 1], [0.5, 0.1], [0.72, -0.4], [0.45, -0.85], [0, -1], [-0.45, -0.85], [-0.72, -0.4], [-0.5, 0.1]],
+  crown: [[-1, -0.6], [1, -0.6], [1, 0.55], [0.5, -0.05], [0, 0.75], [-0.5, -0.05], [-1, 0.55]],
+};
+const clampI = (x, lo, hi) => Math.max(lo, Math.min(hi, Math.round(x)));
+function subTri(a, b, c, f, proj) {
+  const P = (i, j) => { const k = f - i - j, p = [(a[0] * k + b[0] * i + c[0] * j) / f, (a[1] * k + b[1] * i + c[1] * j) / f, (a[2] * k + b[2] * i + c[2] * j) / f]; return proj ? norm(p) : p; };
+  const T = [];
+  for (let i = 0; i < f; i++) for (let j = 0; i + j < f; j++) { T.push([P(i, j), P(i + 1, j), P(i, j + 1)]); if (i + j < f - 1) T.push([P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)]); }
+  return T;
+}
+function quadGrid(o, u, v, nu, nv) {
+  const T = [], P = (i, j) => [o[0] + u[0] * (i / nu) + v[0] * (j / nv), o[1] + u[1] * (i / nu) + v[1] * (j / nv), o[2] + u[2] * (i / nu) + v[2] * (j / nv)];
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) T.push([P(i, j), P(i + 1, j), P(i + 1, j + 1)], [P(i, j), P(i + 1, j + 1), P(i, j + 1)]);
+  return T;
+}
+const ringPts = (seg, y, r) => Array.from({ length: seg }, (_, i) => { const a = (Math.PI * 2 * i) / seg; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
+function discTris(seg, rings, y) {
+  const T = [], c = [0, y, 0];
+  for (let k = 0; k < rings; k++) {
+    const A = ringPts(seg, y, (k + 1) / rings), B = k ? ringPts(seg, y, k / rings) : null;
+    for (let i = 0; i < seg; i++) { const j = (i + 1) % seg; if (!B) T.push([c, A[i], A[j]]); else T.push([B[i], A[i], A[j]], [B[i], A[j], B[j]]); }
+  }
+  return T;
+}
+/** Every generator takes small integers, so tessellation follows the part's world size and the cache stays bounded. */
+function meshFor(prim, s, L) {
+  const [sx, sy, sz] = s, R = Math.max(sx, sy, sz);
+  let key, make;
+  if (prim === 'sphere') { const v = clampI((1.05 * R) / L, 1, 9); key = 'sphere' + v; make = () => { const T = []; for (const [a, b, c] of icoTris(0)) T.push(...subTri(a, b, c, v, true)); return finish(T, true); }; }
+  else if (prim === 'box') { const nx = clampI((2 * sx) / L, 1, 12), ny = clampI((2 * sy) / L, 1, 12), nz = clampI((2 * sz) / L, 1, 12); key = `box${nx}.${ny}.${nz}`; make = () => finish([
+    ...quadGrid([-1, -1, 1], [2, 0, 0], [0, 2, 0], nx, ny), ...quadGrid([-1, -1, -1], [2, 0, 0], [0, 2, 0], nx, ny),
+    ...quadGrid([1, -1, -1], [0, 2, 0], [0, 0, 2], ny, nz), ...quadGrid([-1, -1, -1], [0, 2, 0], [0, 0, 2], ny, nz),
+    ...quadGrid([-1, 1, -1], [2, 0, 0], [0, 0, 2], nx, nz), ...quadGrid([-1, -1, -1], [2, 0, 0], [0, 0, 2], nx, nz)], true); }
+  else if (prim === 'cylinder') { const rw = Math.max(sx, sz), seg = clampI((Math.PI * 2 * rw) / L, 5, 28), rings = clampI((2 * sy) / L, 1, 10), cap = clampI(rw / L, 1, 7); key = `cyl${seg}.${rings}.${cap}`; make = () => { const T = []; for (let k = 0; k < rings; k++) { const A = ringPts(seg, 1 - (2 * k) / rings, 1), B = ringPts(seg, 1 - (2 * (k + 1)) / rings, 1); for (let i = 0; i < seg; i++) { const j = (i + 1) % seg; T.push([A[i], A[j], B[j]], [A[i], B[j], B[i]]); } } T.push(...discTris(seg, cap, 1), ...discTris(seg, cap, -1)); return finish(T, true); }; }
+  else if (prim === 'cone') { const rw = Math.max(sx, sz), seg = clampI((Math.PI * 2 * rw) / L, 5, 28), rings = clampI(Math.hypot(2 * sy, rw) / L, 1, 10), cap = clampI(rw / L, 1, 7); key = `cone${seg}.${rings}.${cap}`; make = () => { const T = []; for (let k = 0; k < rings; k++) { const t0 = k / rings, t1 = (k + 1) / rings, A = ringPts(seg, -1 + 2 * t0, 1 - t0); if (k === rings - 1) for (let i = 0; i < seg; i++) T.push([A[i], A[(i + 1) % seg], [0, 1, 0]]); else { const B = ringPts(seg, -1 + 2 * t1, 1 - t1); for (let i = 0; i < seg; i++) { const j = (i + 1) % seg; T.push([A[i], A[j], B[j]], [A[i], B[j], B[i]]); } } } T.push(...discTris(seg, cap, -1)); return finish(T, true); }; }
+  else if (prim === 'torus' || prim === 'torusT' || prim === 'arcUp' || prim === 'arcDown' || prim === 'arcUpT') {
+    const r = prim === 'torus' || prim === 'arcUp' || prim === 'arcDown' ? 0.25 : 0.07;
+    const [u0, u1] = prim === 'arcUp' ? [0.52, 2.62] : prim === 'arcDown' ? [3.66, 5.76] : prim === 'arcUpT' ? [0, Math.PI] : [0, Math.PI * 2];
+    const rw = Math.max(sx, sy), segU = clampI((rw * (u1 - u0)) / L, 3, 48), segV = clampI((Math.PI * 2 * r * rw) / L, 3, 8);
+    key = `${prim}${segU}.${segV}`; make = () => finish(torusTris(r, segU, segV, u0, u1), false);
+  } else if (POLY[prim]) {
+    const f = clampI((2 * Math.max(sx, sy)) / L, 1, 10), nv = clampI((0.56 * sz) / L, 1, 4); key = `${prim}${f}.${nv}`;
+    make = () => {
+      const poly = POLY[prim], dz = 0.28, cx = poly.reduce((q, p) => q + p[0], 0) / poly.length, cy = poly.reduce((q, p) => q + p[1], 0) / poly.length, T = [];
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i], b = poly[(i + 1) % poly.length];
+        T.push(...subTri([cx, cy, dz], [a[0], a[1], dz], [b[0], b[1], dz], f, false), ...subTri([cx, cy, -dz], [b[0], b[1], -dz], [a[0], a[1], -dz], f, false));
+        const nu = clampI((Math.hypot(b[0] - a[0], b[1] - a[1]) * f) / 2, 1, 10);
+        T.push(...quadGrid([a[0], a[1], dz], [b[0] - a[0], b[1] - a[1], 0], [0, 0, -2 * dz], nu, nv));
+      }
+      return finish(T, false);
+    };
+  } else throw new Error('no mesh ' + prim);
+  let m = MESH_CACHE.get(key); if (!m) { m = make(); MESH_CACHE.set(key, m); } return m;
+}
+const PRIM_NAMES = [['sphere', '구 (Sphere)'], ['cone', '원뿔 (Cone)'], ['cylinder', '원통 (Cylinder)'], ['box', '상자 (Box)'], ['torus', '토러스 (Torus)'], ['arcUp', '호 (Arc)'], ['star', '별 (Star)'], ['heart', '하트 (Heart)'], ['diamond', '마름모'], ['leaf', '잎 (Leaf)'], ['drop', '물방울'], ['crown', '왕관']];
+
+/* =====================================================================
+   3. character parts library (what each option is made of)
+   ===================================================================== */
+const HEADS = {
+  round: { prim: 'sphere', s: [1.05, 0.95, 0.95] }, wide: { prim: 'sphere', s: [1.25, 0.9, 0.95] }, tall: { prim: 'sphere', s: [0.9, 1.1, 0.9] },
+  onion: { prim: 'sphere', s: [1.0, 0.95, 0.95] }, cube: { prim: 'box', s: [0.95, 0.88, 0.9] }, gem: { prim: 'sphere', s: [1.1, 0.95, 0.95], d: 0 }, tub: { prim: 'cylinder', s: [1.0, 0.85, 0.95] },
+};
+const BODIES = {
+  egg: { prim: 'sphere', s: [0.62, 0.72, 0.55] }, round: { prim: 'sphere', s: [0.72, 0.62, 0.6] }, tall: { prim: 'sphere', s: [0.62, 0.9, 0.55] },
+  cylinder: { prim: 'cylinder', s: [0.55, 0.62, 0.5] }, cube: { prim: 'box', s: [0.55, 0.55, 0.5] }, onigiri: { prim: 'cone', s: [0.75, 0.75, 0.6] },
+};
+const CATS = [
+  { k: 'head', label: '얼굴(머리) 모양', o: [['round', '동그란'], ['wide', '넓적한'], ['tall', '길쭉한'], ['onion', '양파'], ['cube', '네모'], ['gem', '다이아'], ['tub', '통통']] },
+  { k: 'ears', label: '귀', o: [['none', '없음'], ['bear', '곰 귀'], ['cat', '고양이 귀'], ['bunny', '토끼 귀'], ['floppy', '처진 귀'], ['mouse', '쥐 귀'], ['horn', '뿔']] },
+  { k: 'eyes', label: '눈', o: [['tiny', '점 눈'], ['dot', '동그란 눈'], ['oval', '큰 눈'], ['sparkle', '반짝 눈'], ['happy', '^^ 눈'], ['sleepy', '∪ 눈'], ['x', 'X 눈'], ['star', '별 눈'], ['bulge', '튀어나온 눈']] },
+  { k: 'mouth', label: '입', o: [['none', '없음'], ['dot', '점 입'], ['w', 'ω 입'], ['smile', '미소'], ['open', '벌린 입'], ['beak', '부리'], ['snout', '주둥이']] },
+  { k: 'cheeks', label: '볼', o: [['none', '없음'], ['blush', '볼터치'], ['round', '동그란 볼']] },
+  { k: 'marking', label: '무늬', o: [['none', '없음'], ['cap', '이마 무늬'], ['spots', '얼룩'], ['belly', '배 무늬'], ['freckles', '주근깨']] },
+  { k: 'body', label: '몸', o: [['egg', '달걀'], ['round', '동글'], ['tall', '길쭉'], ['cylinder', '원통'], ['cube', '네모'], ['onigiri', '삼각김밥']] },
+  { k: 'arms', label: '팔', o: [['none', '없음'], ['nub', '콩 팔'], ['stub', '짧은 팔'], ['wing', '날개'], ['raised', '만세']] },
+  { k: 'legs', label: '다리', o: [['none', '없음(둥둥)'], ['nub', '콩 발'], ['cyl', '원통 다리'], ['paw', '큰 발']] },
+  { k: 'tail', label: '꼬리', o: [['none', '없음'], ['pom', '방울'], ['cat', '길쭉'], ['cone', '뾰족'], ['leaf', '잎']] },
+  { k: 'acc', label: '액세서리', o: [['none', '없음'], ['bow', '리본'], ['party', '고깔'], ['beret', '베레모'], ['crown', '왕관'], ['scarf', '목도리'], ['glasses', '안경'], ['antenna', '안테나'], ['sprout', '새싹'], ['headphones', '헤드폰'], ['mushroom', '버섯 모자'], ['flower', '꽃'], ['halo', '천사 링'], ['umbrella', '우산']] },
+  { k: 'sparkle', label: '주변 반짝이', o: [['none', '없음'], ['stars', '별'], ['hearts', '하트'], ['orbs', '구슬'], ['diamonds', '다이아'], ['drops', '물방울'], ['petals', '꽃잎']] },
+];
+const SLIDERS = [
+  ['headSize', '머리 크기', 0.8, 1.3, 0.01], ['bodySize', '몸 크기', 0.6, 1.3, 0.01], ['earSize', '귀 크기', 0.6, 1.6, 0.01],
+  ['eyeGap', '눈 간격', 0.2, 0.7, 0.01], ['eyeY', '눈 높이', -0.35, 0.35, 0.01], ['eyeSize', '눈 크기', 0.6, 2.0, 0.01],
+];
+const COLOR_FIELDS = [['main', '메인(몸)'], ['sub', '서브(귀 안/무늬)'], ['accent', '액세서리'], ['eye', '눈동자'], ['cheek', '볼터치'], ['spark', '반짝이']];
+const SWATCHES = ['#fff4e6', '#ffd9e3', '#ffe27a', '#bfe3ff', '#c9f2a8', '#d9c9ff', '#ff9eb5', '#8ecae6', '#7bd389', '#f4a259', '#e8e8e8', '#3a3340'];
+
+const PRESETS = [
+  { id: 'mongi', title: '몽이', blurb: '수줍고 다정한 크림색 곰돌이. 점 눈과 작은 입, 방울 꼬리.', cfg: { name: '몽이', head: 'round', ears: 'bear', eyes: 'tiny', mouth: 'dot', cheeks: 'blush', marking: 'belly', body: 'egg', arms: 'nub', legs: 'nub', tail: 'pom', acc: 'sprout', sparkle: 'orbs', headSize: 1.12, bodySize: 0.86, earSize: 1, eyeGap: 0.5, eyeY: -0.1, eyeSize: 0.85, main: '#fff1dc', sub: '#ffc8cf', accent: '#7bd389', eye: '#2b2024', cheek: '#ff9eb5', spark: '#ffe9a8' } },
+  { id: 'nyangkku', title: '냥꾸', blurb: '장난꾸러기 하늘색 고양이. 반짝이는 큰 눈, ω 입, 노란 목도리.', cfg: { name: '냥꾸', head: 'wide', ears: 'cat', eyes: 'sparkle', mouth: 'w', cheeks: 'round', marking: 'cap', body: 'egg', arms: 'stub', legs: 'nub', tail: 'cat', acc: 'scarf', sparkle: 'stars', headSize: 1.1, bodySize: 0.88, earSize: 1.1, eyeGap: 0.46, eyeY: -0.05, eyeSize: 1.15, main: '#e9f3ff', sub: '#8ecae6', accent: '#ffd45e', eye: '#3a7bd5', cheek: '#ffb3c6', spark: '#fff2a8' } },
+  { id: 'tori', title: '토리', blurb: '에너자이저 노랑 토끼. 긴 귀, 웃는 눈, 만세 자세, 빨간 리본.', cfg: { name: '토리', head: 'round', ears: 'bunny', eyes: 'happy', mouth: 'open', cheeks: 'blush', marking: 'none', body: 'egg', arms: 'raised', legs: 'cyl', tail: 'pom', acc: 'bow', sparkle: 'hearts', headSize: 1.05, bodySize: 0.9, earSize: 1.2, eyeGap: 0.48, eyeY: 0, eyeSize: 1, main: '#ffe27a', sub: '#ffb1b8', accent: '#ff5d73', eye: '#2b2024', cheek: '#ff8fa3', spark: '#ff9eb5' } },
+  { id: 'jjong', title: '쫑', blurb: '먹보 아기 돼지. 처진 귀와 주둥이, 큰 발, 베레모.', cfg: { name: '쫑', head: 'wide', ears: 'floppy', eyes: 'dot', mouth: 'snout', cheeks: 'none', marking: 'spots', body: 'round', arms: 'nub', legs: 'paw', tail: 'cone', acc: 'beret', sparkle: 'petals', headSize: 1.0, bodySize: 1.0, earSize: 1.1, eyeGap: 0.58, eyeY: 0.08, eyeSize: 0.8, main: '#ffb3c1', sub: '#ff8fa3', accent: '#7a5cff', eye: '#2b2024', cheek: '#ff8fa3', spark: '#ffd9e3' } },
+  { id: 'gulgul', title: '개굴', blurb: '걱정 많은 연두 개구리. 튀어나온 눈, 큰 우산, 빗방울.', cfg: { name: '개굴', head: 'wide', ears: 'none', eyes: 'bulge', mouth: 'smile', cheeks: 'blush', marking: 'belly', body: 'round', arms: 'stub', legs: 'cyl', tail: 'none', acc: 'umbrella', sparkle: 'drops', headSize: 1.0, bodySize: 0.9, earSize: 1, eyeGap: 0.55, eyeY: 0, eyeSize: 1, main: '#9ee493', sub: '#e9ffd9', accent: '#ff9f43', eye: '#2b2024', cheek: '#ffb3c6', spark: '#8ecae6' } },
+];
+const DEFAULT = PRESETS[0].cfg;
+/* per-category fine tuning: size, stretch (w/h/d), spread, offsets, tilt */
+const TWD = { size: 1, w: 1, h: 1, d: 1, spread: 0, y: 0, z: 0, rot: 0 };
+const TWK = [['size', '크기', 0.4, 2.4, 1], ['w', '가로', 0.4, 2.4, 1], ['h', '세로', 0.4, 2.4, 1], ['d', '깊이', 0.4, 2.4, 1], ['spread', '벌어짐', -0.5, 0.7, 0], ['y', '위아래', -0.7, 0.7, 0], ['z', '앞뒤', -0.5, 0.7, 0], ['rot', '기울기', -1.3, 1.3, 0]];
+const TWMODE = { ears: 'side', eyes: 'side', cheeks: 'side', arms: 'side', legs: 'side', mouth: 'whole', tail: 'whole', acc: 'whole', sparkle: 'self' };
+const TWEAKABLE = ['head', 'ears', 'eyes', 'cheeks', 'mouth', 'body', 'arms', 'legs', 'tail', 'acc', 'sparkle'];
+const tweakOf = (cfg, cat) => ({ ...TWD, ...((cfg.tw && cfg.tw[cat]) || {}) });
+function applyTweaks(parts, cfg) {
+  for (const cat in TWMODE) {
+    const t = tweakOf(cfg, cat);
+    if (Object.keys(TWD).every(k => t[k] === TWD[k])) continue;
+    const mode = TWMODE[cat], groups = new Map();
+    for (const p of parts) {
+      if (p.cat !== cat) continue;
+      const key = mode === 'self' ? p : mode === 'whole' ? 0 : (Math.abs(p.p[0]) < 0.02 ? 0 : Math.sign(p.p[0]));
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(p);
+    }
+    for (const [key, g] of groups) {
+      const piv = [0, 0, 0]; g.forEach(p => { piv[0] += p.p[0] / g.length; piv[1] += p.p[1] / g.length; piv[2] += p.p[2] / g.length; });
+      const sg = typeof key === 'number' ? key : Math.sign(piv[0]);
+      for (const p of g) {
+        p.p = [piv[0] + (p.p[0] - piv[0]) * t.size + (mode === 'whole' ? 0 : sg * t.spread), piv[1] + (p.p[1] - piv[1]) * t.size + t.y, piv[2] + (p.p[2] - piv[2]) * t.size + t.z];
+        p.s = [p.s[0] * t.size * t.w, p.s[1] * t.size * t.h, p.s[2] * t.size * t.d];
+        if (t.rot) p.r = [p.r[0], p.r[1], p.r[2] - (sg || 1) * t.rot];
+      }
+    }
+  }
+}
+
+/* =====================================================================
+   4. assemble a character from config -> list of primitive instances
+   ===================================================================== */
+function assemble(cfg, st, only) {
+  const parts = [], t = st.t, sp = st.speech;
+  let cur = '';
+  const DECAL = { eyes: 0.12, cheeks: 0.1, mouth: 0.12, marking: 0.05 };
+  const add = (prim, color, p, s, o = {}) => { const part = { prim, color, p, s, r: o.r || [0, 0, 0], flat: !!o.flat, d: o.d, keep: o.keep, cat: o.cat || cur, zb: (DECAL[cur] || 0) + parts.length * 0.0004 }; parts.push(part); return part; };
+  const H = cfg.headSize, B = cfg.bodySize, twH = tweakOf(cfg, 'head'), twB = tweakOf(cfg, 'body');
+  const HT = HEADS[cfg.head] || HEADS.round, hw = HT.s[0] * H * twH.w, hh = HT.s[1] * H * twH.h, hd = HT.s[2] * H * twH.d, hy = 0.55, ht = hy + hh;
+  const BT = BODIES[cfg.body] || BODIES.egg, bw = BT.s[0] * B * twB.w, bh = BT.s[1] * B * twB.h, bd = BT.s[2] * B * twB.d, by = -0.25 - bh;
+  const faceZ = (x, y) => {
+    const lx = x / hw, ly = (y - hy) / hh;
+    if (cfg.head === 'cube') return hd + 0.02;
+    if (cfg.head === 'tub') return hd * Math.sqrt(Math.max(0.02, 1 - lx * lx)) * 0.97 + 0.02;
+    return hd * Math.sqrt(Math.max(0.02, 1 - lx * lx - ly * ly)) * 0.96 + 0.025;
+  };
+  const onFace = (x, y) => { const lx = x / hw, ly = (y - hy) / hh; return { p: [x, y, faceZ(x, y)], r: [-Math.asin(clamp(ly, -0.9, 0.9)) * 0.9, Math.asin(clamp(lx, -0.9, 0.9)) * 0.9, 0] }; };
+  const BLACK = cfg.eye === '#2b2024' ? '#2b2024' : '#2b2024';
+  const both = fn => { for (const sx of [-1, 1]) fn(sx); };
+  const wiggle = (1 + sp * 2) * Math.sin(t * 4);
+  const loc = (p, r, o) => { const q = rotY(rotX(o, r[0]), r[1]); return [p[0] + q[0], p[1] + q[1], p[2] + q[2]]; }; // offset in the eye's own tilted frame
+
+  cur = 'head';
+  const headPart = add(HT.prim, cfg.main, [0, hy, 0], [hw, hh, hd], { d: HT.d });
+  if (cfg.head === 'onion') add('cone', cfg.main, [0, ht + 0.18 * H, 0], [0.32 * H, 0.42 * H, 0.32 * H]);
+  cur = 'body';
+  const bodyPart = add(BT.prim, cfg.main, [0, by, 0], [bw, bh, bd]);
+  cur = 'marking';
+  // markings are painted onto the very same triangles of the head/body, so they sit exactly on the surface
+  if (cfg.marking === 'cap') { headPart.paint = [{ keep: c => c[1] > 0.42, color: cfg.sub }]; headPart.solo = 'marking'; }
+  if (cfg.marking === 'spots') { const dirs = [norm([-0.55, 0.5, 0.67]), norm([0.62, 0.35, 0.7]), norm([0.1, 0.9, 0.4])]; headPart.paint = [{ keep: c => dirs.some(d => dot(norm(c), d) > 0.92), color: cfg.sub }]; headPart.solo = 'marking'; }
+  if (cfg.marking === 'belly') { bodyPart.paint = [{ keep: c => c[2] > 0.5 && c[1] < 0.35, color: cfg.sub }]; bodyPart.solo = 'marking'; }
+  if (cfg.marking === 'freckles') both(sx => { for (let i = 0; i < 3; i++) { const q = onFace(sx * (hw * (cfg.eyeGap + 0.12) + (i - 1) * 0.06), hy + cfg.eyeY * hh - 0.2 * H - (i % 2) * 0.03); add('sphere', '#c97b5a', q.p, [0.022, 0.022, 0.015], { r: q.r, d: 0 }); } });
+
+  // ---- eyes
+  cur = 'eyes';
+  const ES = cfg.eyeSize * 1.4, blink = (t % 4) > 3.85 ? 0.12 : 1, ex = cfg.eyeGap * hw, ey = hy + cfg.eyeY * hh;
+  const lookY = st.state === 'listening' ? 1.12 : 1;
+  const eyeAt = (sx, fn) => { const q = onFace(sx * ex, ey); fn(q.p, q.r, sx); };
+  if (cfg.eyes === 'bulge') {
+    both(sx => { const p = [sx * hw * cfg.eyeGap * 1.05, ht + 0.02, hd * 0.25]; add('sphere', '#ffffff', p, [0.3 * ES, 0.3 * ES * blink, 0.3 * ES], { d: 1 }); add('sphere', BLACK, [p[0], p[1], p[2] + 0.26 * ES], [0.13 * ES, 0.13 * ES * blink, 0.08], { d: 0 }); add('sphere', '#ffffff', [p[0] - 0.05 * ES, p[1] + 0.06 * ES, p[2] + 0.37 * ES], [0.05 * ES, 0.05 * ES, 0.03], { flat: true }); });
+  } else {
+    both(sx => eyeAt(sx, (p, r) => {
+      const E = ES * lookY, at = o => loc(p, r, o), HL = '#ffffff', hl = (o, k) => add('sphere', HL, at(o), [k * E, k * E, 0.014], { r, flat: true });
+      if (cfg.eyes === 'tiny') { add('sphere', BLACK, p, [0.065 * E, 0.085 * E * blink, 0.04], { r }); hl([-0.022, 0.03, 0.062], 0.022); }
+      else if (cfg.eyes === 'dot') { add('sphere', BLACK, p, [0.1 * E, 0.12 * E * blink, 0.05], { r }); hl([-0.035, 0.04, 0.07], 0.032); }
+      else if (cfg.eyes === 'oval') { add('sphere', BLACK, p, [0.13 * E, 0.19 * E * blink, 0.05], { r }); hl([-0.045, 0.075, 0.072], 0.048); hl([0.045, -0.07, 0.072], 0.022); }
+      else if (cfg.eyes === 'sparkle') { add('sphere', BLACK, p, [0.17 * E, 0.22 * E * blink, 0.05], { r }); add('sphere', cfg.eye, at([0, -0.02 * E, 0.03]), [0.135 * E, 0.18 * E * blink, 0.04], { r }); add('sphere', BLACK, at([0, -0.02 * E, 0.052]), [0.07 * E, 0.1 * E * blink, 0.03], { r }); hl([-0.062, 0.085, 0.1], 0.058); hl([0.06, -0.09, 0.1], 0.028); }
+      else if (cfg.eyes === 'happy') add('arcUp', BLACK, p, [0.13 * E, 0.13 * E, 0.05], { r });
+      else if (cfg.eyes === 'sleepy') add('arcDown', BLACK, p, [0.13 * E, 0.13 * E, 0.05], { r });
+      else if (cfg.eyes === 'x') { add('box', BLACK, p, [0.14 * E, 0.028 * E, 0.03], { r: [r[0], r[1], 0.78] }); add('box', BLACK, p, [0.14 * E, 0.028 * E, 0.03], { r: [r[0], r[1], -0.78] }); }
+      else if (cfg.eyes === 'star') add('star', cfg.eye, at([0, 0, 0.02]), [0.17 * E, 0.17 * E, 0.12], { r, flat: true });
+    }));
+  }
+
+  // ---- cheeks
+  cur = 'cheeks';
+  if (cfg.cheeks !== 'none') both(sx => { const q = onFace(sx * hw * (cfg.eyeGap + 0.16), ey - 0.2 * H); const rr = cfg.cheeks === 'round' ? 0.1 : 0.12; add('sphere', cfg.cheek, q.p, [rr * (cfg.cheeks === 'round' ? 1 : 1.2), rr * (cfg.cheeks === 'round' ? 1 : 0.7), 0.03], { r: q.r, d: 0 }); });
+
+  // ---- mouth
+  cur = 'mouth';
+  const my = ey - 0.3 * H, mq = onFace(0, my), open = clamp(0.25 + sp, 0, 1.2);
+  if (cfg.mouth === 'dot') add('sphere', BLACK, mq.p, [0.04, 0.03 + sp * 0.07, 0.03], { r: mq.r, d: 0 });
+  else if (cfg.mouth === 'w') both(sx => { const q = onFace(sx * 0.065, my); add('arcDown', BLACK, q.p, [0.065, 0.055 + sp * 0.05, 0.03], { r: q.r, d: 0 }); });
+  else if (cfg.mouth === 'smile') add('arcDown', BLACK, mq.p, [0.12, 0.1, 0.03], { r: mq.r, d: 0 });
+  else if (cfg.mouth === 'open') { add('sphere', '#7a1f33', mq.p, [0.11, 0.04 + 0.1 * open, 0.04], { r: mq.r, d: 1 }); add('sphere', '#ff8fa3', [mq.p[0], mq.p[1] - 0.03 - 0.03 * open, mq.p[2] + 0.02], [0.065, 0.03, 0.02], { r: mq.r, d: 0 }); }
+  else if (cfg.mouth === 'beak') add('cone', '#ffb347', [0, ey - 0.12 * H, faceZ(0, ey) + 0.12], [0.13, 0.22 + sp * 0.04, 0.13], { r: [Math.PI / 2 - 0.15, 0, 0], d: 1 });
+  else if (cfg.mouth === 'snout') {
+    const z = faceZ(0, ey - 0.15 * H); add('cylinder', cfg.sub, [0, ey - 0.15 * H, z + 0.02], [0.24, 0.1, 0.17], { r: [Math.PI / 2, 0, 0], d: 1 });
+    both(sx => add('sphere', '#7a3b4b', [sx * 0.08, ey - 0.15 * H, z + 0.11], [0.03, 0.04, 0.02], { d: 0 }));
+    if (sp > 0.1) add('sphere', '#7a1f33', [0, ey - 0.33 * H, z - 0.02], [0.08, 0.02 + sp * 0.08, 0.03], { d: 0 });
+  }
+
+  // ---- ears
+  cur = 'ears';
+  const ES2 = cfg.earSize, ax = sx => sx * hw * 0.62, ay = hy + hh * 0.72;
+  both(sx => {
+    const wg = 0.06 * wiggle * sx + (st.state === 'listening' ? 0.08 * sx : 0), up = st.state === 'listening' ? 1.12 : 1;
+    if (cfg.ears === 'bear') { add('sphere', cfg.main, [ax(sx), ay + 0.05, -0.02], [0.3 * ES2, 0.3 * ES2, 0.17 * ES2], { d: 1 }); add('sphere', cfg.sub, [ax(sx), ay + 0.05, 0.1 * ES2], [0.17 * ES2, 0.17 * ES2, 0.1 * ES2], { d: 0 }); }
+    else if (cfg.ears === 'cat') { add('cone', cfg.main, [ax(sx) * 1.05, ay + 0.12, -0.02], [0.28 * ES2, 0.38 * ES2 * up, 0.14 * ES2], { r: [0, 0, -sx * 0.32 + wg], d: 0 }); add('cone', cfg.sub, [ax(sx) * 1.05, ay + 0.1, 0.07 * ES2], [0.17 * ES2, 0.27 * ES2 * up, 0.08 * ES2], { r: [0, 0, -sx * 0.32 + wg], d: 0 }); }
+    else if (cfg.ears === 'bunny') { add('sphere', cfg.main, [ax(sx) * 0.8, ay + 0.55 * ES2, -0.03], [0.2 * ES2, 0.62 * ES2 * up, 0.13 * ES2], { r: [0, 0, -sx * 0.14 + wg], d: 1 }); add('sphere', cfg.sub, [ax(sx) * 0.8, ay + 0.55 * ES2, 0.07 * ES2], [0.11 * ES2, 0.44 * ES2 * up, 0.07 * ES2], { r: [0, 0, -sx * 0.14 + wg], d: 1 }); }
+    else if (cfg.ears === 'floppy') add('sphere', cfg.sub, [sx * hw * 0.92, hy + hh * 0.38, -0.02], [0.2 * ES2, 0.4 * ES2, 0.11 * ES2], { r: [0, 0, sx * 0.4 + wg], d: 1 });
+    else if (cfg.ears === 'mouse') { add('sphere', cfg.main, [ax(sx) * 1.1, ay + 0.1, -0.02], [0.42 * ES2, 0.42 * ES2, 0.09 * ES2], { d: 1 }); add('sphere', cfg.sub, [ax(sx) * 1.1, ay + 0.1, 0.06 * ES2], [0.3 * ES2, 0.3 * ES2, 0.06 * ES2], { d: 1 }); }
+    else if (cfg.ears === 'horn') add('cone', cfg.sub, [ax(sx) * 0.95, ay + 0.15, 0], [0.12 * ES2, 0.3 * ES2, 0.12 * ES2], { r: [0, 0, -sx * 0.3], d: 0 });
+  });
+
+  // ---- arms
+  cur = 'arms';
+  const shy = by + bh * 0.25, wave = st.state === 'speaking' ? Math.sin(t * 10) * 0.35 : Math.sin(t * 1.6) * 0.06;
+  both(sx => {
+    if (cfg.arms === 'nub') add('sphere', cfg.main, [sx * (bw + 0.02), shy - 0.05, 0.08], [0.16, 0.17, 0.16], { d: 1 });
+    else if (cfg.arms === 'stub') { add('cylinder', cfg.main, [sx * (bw + 0.08), shy - 0.05, 0.05], [0.1, 0.2, 0.1], { r: [0, 0, sx * 0.9 + (sx > 0 ? wave : 0)], d: 1 }); add('sphere', cfg.main, [sx * (bw + 0.2), shy - 0.18, 0.05], [0.12, 0.12, 0.12], { d: 0 }); }
+    else if (cfg.arms === 'wing') add('sphere', cfg.sub, [sx * (bw + 0.04), shy - 0.1, -0.02], [0.09, 0.34, 0.22], { r: [0, 0, sx * 0.4 + wave * sx], d: 1 });
+    else if (cfg.arms === 'raised') { add('cylinder', cfg.main, [sx * (bw + 0.1), shy + 0.2, 0.05], [0.1, 0.24, 0.1], { r: [0, 0, sx * 0.5 + wave * sx], d: 1 }); add('sphere', cfg.main, [sx * (bw + 0.22), shy + 0.44, 0.05], [0.14, 0.14, 0.14], { d: 1 }); }
+  });
+
+  // ---- legs
+  cur = 'legs';
+  const ly = by - bh + 0.02;
+  both(sx => {
+    if (cfg.legs === 'nub') add('sphere', cfg.main, [sx * bw * 0.5, ly - 0.02, 0.12], [0.2, 0.15, 0.25], { d: 1 });
+    else if (cfg.legs === 'cyl') { add('cylinder', cfg.main, [sx * bw * 0.45, ly - 0.12, 0.04], [0.12, 0.2, 0.12], { d: 1 }); add('sphere', cfg.main, [sx * bw * 0.45, ly - 0.3, 0.12], [0.17, 0.09, 0.25], { d: 1 }); }
+    else if (cfg.legs === 'paw') add('sphere', cfg.main, [sx * bw * 0.5, ly - 0.04, 0.16], [0.27, 0.13, 0.36], { d: 1 });
+  });
+
+  // ---- tail
+  cur = 'tail';
+  const tw = Math.sin(t * 3) * (st.state === 'speaking' ? 0.3 : 0.15);
+  if (cfg.tail === 'pom') add('sphere', cfg.sub, [bw * 0.6, by - bh * 0.35, -bd * 0.95], [0.2, 0.2, 0.2], { d: 1 });
+  else if (cfg.tail === 'cat') for (let i = 0; i < 4; i++) add('sphere', i === 3 ? cfg.sub : cfg.main, [bw * 0.75 + i * 0.16 + Math.sin(i * 0.6 + tw * 3) * 0.04, by - bh * 0.3 + Math.pow(i, 1.4) * 0.1, -bd * 0.9 - i * 0.04], [0.11 - i * 0.008, 0.11 - i * 0.008, 0.11], { d: 0 });
+  else if (cfg.tail === 'cone') add('cone', cfg.main, [bw * 0.85, by - bh * 0.35, -bd * 0.8], [0.15, 0.32, 0.15], { r: [0, 0, -1.15 + tw], d: 0 });
+  else if (cfg.tail === 'leaf') add('leaf', cfg.sub, [bw * 0.85, by - bh * 0.1, -bd * 0.85], [0.28, 0.4, 0.25], { r: [0, 0, -0.9 + tw] });
+
+  // ---- accessories
+  cur = 'acc';
+  const A = cfg.accent;
+  if (cfg.acc === 'bow') { const bx = hw * 0.5, byy = ht - 0.06; add('sphere', A, [bx, byy, hd * 0.55], [0.07, 0.07, 0.07], { d: 0 }); both(sx => add('cone', A, [bx + sx * 0.17, byy, hd * 0.55], [0.11, 0.17, 0.07], { r: [0, 0, -sx * 1.5], d: 0 })); }
+  else if (cfg.acc === 'party') { add('cone', A, [0, ht + 0.35, 0], [0.34, 0.5, 0.34], { r: [0, 0, 0.12], d: 1 }); add('sphere', cfg.sub, [0.1, ht + 0.88, 0], [0.09, 0.09, 0.09], { d: 0 }); }
+  else if (cfg.acc === 'beret') { add('sphere', A, [-0.05 * hw, ht - 0.06, 0], [hw * 0.78, 0.2, hd * 0.78], { r: [0, 0, 0.18], d: 1 }); add('sphere', A, [-0.1, ht + 0.1, 0], [0.05, 0.07, 0.05], { d: 0 }); }
+  else if (cfg.acc === 'crown') add('crown', A, [0, ht + 0.1, 0], [0.42, 0.3, 0.9], { r: [-0.15, 0, 0], flat: false });
+  else if (cfg.acc === 'scarf') { add('torus', A, [0, by + bh * 0.86, 0.01], [bw * 0.72, bw * 0.72, bw * 0.9], { r: [Math.PI / 2, 0, 0], d: 1 }); add('box', A, [bw * 0.3, by + bh * 0.5, bd * 0.78], [0.09, 0.28, 0.04], { r: [0, 0, 0.12] }); }
+  else if (cfg.acc === 'glasses') { both(sx => add('torus', A, [sx * ex, ey, faceZ(sx * ex, ey) + 0.08], [0.2 * ES + 0.06, 0.2 * ES + 0.06, 0.4], { r: onFace(sx * ex, ey).r, d: 1 })); add('box', A, [0, ey, faceZ(0, ey) + 0.1], [0.08, 0.02, 0.02]); }
+  else if (cfg.acc === 'antenna') { add('cylinder', A, [0, ht + 0.22, 0], [0.025, 0.24, 0.025], { d: 0, r: [0, 0, 0.1 * Math.sin(t * 3)] }); add('sphere', cfg.sub, [0.03 * Math.sin(t * 3), ht + 0.5, 0], [0.09, 0.09, 0.09], { d: 1 }); }
+  else if (cfg.acc === 'sprout') both(sx => add('leaf', A, [sx * 0.11, ht + 0.2, 0], [0.12, 0.2, 0.12], { r: [0, 0, -sx * 0.7 + 0.08 * Math.sin(t * 2) * sx] }));
+  else if (cfg.acc === 'headphones') { add('arcUpT', A, [0, hy, 0], [hw * 1.07, hh * 1.1, 0.5], {}); both(sx => add('cylinder', A, [sx * hw * 1.04, hy, 0], [0.2, 0.09, 0.2], { r: [0, 0, Math.PI / 2], d: 1 })); }
+  else if (cfg.acc === 'mushroom') { add('sphere', A, [0, ht + 0.02, 0], [hw * 0.72, 0.3, hd * 0.72], { d: 1 }); for (const [x, z] of [[-0.25, 0.3], [0.2, 0.25], [0.02, -0.1]]) add('sphere', '#ffffff', [x * hw, ht + 0.25, z * hd], [0.08, 0.04, 0.08], { d: 0 }); }
+  else if (cfg.acc === 'flower') { const fx = hw * 0.52, fy = ht - 0.02; for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; add('sphere', A, [fx + Math.cos(a) * 0.1, fy + Math.sin(a) * 0.1, hd * 0.45], [0.07, 0.07, 0.05], { d: 0 }); } add('sphere', cfg.sub, [fx, fy, hd * 0.5], [0.05, 0.05, 0.05], { d: 0 }); }
+  else if (cfg.acc === 'halo') add('torusT', '#ffe27a', [0, ht + 0.32 + Math.sin(t * 2) * 0.03, 0], [0.4, 0.4, 0.4], { r: [Math.PI / 2 - 0.2, 0, 0], d: 1, flat: true });
+  else if (cfg.acc === 'umbrella') { add('cone', A, [hw * 0.45, ht + 0.98, 0], [0.85, 0.3, 0.85], { r: [0, 0, -0.25], d: 1 }); add('cylinder', '#7a5a3a', [hw * 0.45 + 0.05, ht + 0.52, 0], [0.03, 0.5, 0.03], { r: [0, 0, -0.25], d: 0 }); }
+
+  // ---- floating sparkles
+  cur = 'sparkle';
+  const SP = { stars: 'star', hearts: 'heart', orbs: 'sphere', diamonds: 'diamond', drops: 'drop', petals: 'leaf' }[cfg.sparkle];
+  if (SP) for (let i = 0; i < 7; i++) {
+    const a = t * 0.7 + (i * Math.PI * 2) / 7, tw2 = 0.65 + 0.35 * Math.sin(t * 3 + i * 1.7), sz = (0.13 + 0.05 * (i % 3)) * tw2;
+    add(SP, cfg.spark, [Math.cos(a) * (1.75 + 0.15 * (i % 2)), Math.sin(a * 1.3 + i) * 0.8 + 0.35, Math.sin(a) * 0.6 - 0.3], [sz, sz, SP === 'sphere' ? sz : 0.2], { r: [0, 0, Math.sin(t + i) * 0.4], flat: true, d: 0 });
+  }
+  applyTweaks(parts, cfg);
+  return only ? parts.filter(p => p.cat === only || p.solo === only) : parts;
+}
+
+/* =====================================================================
+   5. software rasterizer: transform, shade, painter's-sort, outline
+   ===================================================================== */
+const DECAL_CATS = new Set(['eyes', 'cheeks', 'mouth', 'marking']);
+const RBUF = new Map();
+function getBuf(w, h) {
+  const k = w + 'x' + h; let b = RBUF.get(k);
+  if (!b) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; b = { cv, c: cv.getContext('2d'), img: new ImageData(w, h), depth: new Float32Array(w * h), ids: new Int32Array(w * h), mask: new Uint8Array(w * h), tmp: new Uint8Array(w * h) }; RBUF.set(k, b); }
+  return b;
+}
+/** Z-buffered triangle rasterizer: exact per-pixel depth, so intersecting primitives never "clip" wrongly. */
+function renderParts(ctx, parts, v) {
+  const { W, H, S, mono, outline, yaw, pitch, fit } = v, cy0 = v.cy ?? 0, ss = v.ss || 1.5;
+  const prep = [];
+  let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+  for (let pid = 0; pid < parts.length; pid++) {
+    const pt = parts[pid], mesh = meshFor(pt.prim, pt.s, v.tri || 0.34), base0 = hex(pt.color), paint = pt.paint ? pt.paint.map(q => ({ keep: q.keep, rgb: hex(q.color) })) : null, [sx, sy, sz] = pt.s, [rx, ry, rz] = pt.r;
+    for (let i = 0; i < mesh.tris.length; i++) {
+      if (pt.keep && !pt.keep(mesh.cen[i])) continue;
+      const tr = mesh.tris[i], w = [];
+      for (let k = 0; k < 3; k++) {
+        let q = [tr[k][0] * sx, tr[k][1] * sy, tr[k][2] * sz];
+        if (rz) q = rotZ(q, rz); if (rx) q = rotX(q, rx); if (ry) q = rotY(q, ry);
+        w.push([q[0] + pt.p[0], q[1] + pt.p[1], q[2] + pt.p[2]]);
+      }
+      let n = norm(cross(sub(w[1], w[0]), sub(w[2], w[0])));
+      if (mesh.convex) n = n.map(x => x * mesh.sgn[i]);
+      let rn = rotX(rotY(n, yaw), pitch);
+      if (mesh.convex) { if (rn[2] <= 0.01) continue; } else if (rn[2] < 0) rn = rn.map(x => -x);
+      const sc = w.map(p => { const r = rotX(rotY(p, yaw), pitch), f = 7 / (7 - r[2]); return [r[0] * f, r[1] * f, r[2]]; });
+      for (const q of sc) { minx = Math.min(minx, q[0]); maxx = Math.max(maxx, q[0]); miny = Math.min(miny, q[1]); maxy = Math.max(maxy, q[1]); }
+      let base = base0; if (paint) for (const q of paint) if (q.keep(mesh.cen[i])) base = q.rgb;
+      const lit = Math.max(0, dot(rn, LIGHT)), k = pt.flat ? 1 : 0.6 + 0.5 * lit, [r, g, b] = base;
+      let cr, cg, cb;
+      if (mono) { const L = (0.299 * r + 0.587 * g + 0.114 * b) / 255 * k, vv = clamp(0.05 + 0.95 * Math.pow(L, 1.5), 0, 1); cr = 64 * vv; cg = 255 * vv; cb = 94 * vv; }
+      else { cr = clamp(r * k, 0, 255); cg = clamp(g * k, 0, 255); cb = clamp(b * k, 0, 255); }
+      prep.push({ sc, pid, cr, cg, cb });
+    }
+  }
+  let sScale = S, ox = W / 2, oy = H / 2 + cy0;
+  if (fit && isFinite(minx)) { const w = maxx - minx, h = maxy - miny; sScale = Math.min((W * 0.82) / w, (H * 0.82) / h); ox = W / 2 - ((minx + maxx) / 2) * sScale; oy = H / 2 + ((miny + maxy) / 2) * sScale; }
+  const BW = Math.round(W * ss), BH = Math.round(H * ss), buf = getBuf(BW, BH), { depth, ids, mask, tmp, img } = buf, data = img.data;
+  depth.fill(-1e9); ids.fill(-1); data.fill(0);
+  const fx = (v.fx || 0) * sScale, fy = (v.fy || 0) * sScale;
+  let bx0 = BW, bx1 = 0, by0 = BH, by1 = 0;
+  for (const o of prep) {
+    const [p0, p1, p2] = o.sc, ax = (ox + p0[0] * sScale + fx) * ss, ay = (oy - p0[1] * sScale - fy) * ss, bx = (ox + p1[0] * sScale + fx) * ss, by = (oy - p1[1] * sScale - fy) * ss, cx = (ox + p2[0] * sScale + fx) * ss, cy = (oy - p2[1] * sScale - fy) * ss;
+    const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy); if (Math.abs(den) < 1e-9) continue;
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))), x1 = Math.min(BW - 1, Math.ceil(Math.max(ax, bx, cx))), y0 = Math.max(0, Math.floor(Math.min(ay, by, cy))), y1 = Math.min(BH - 1, Math.ceil(Math.max(ay, by, cy)));
+    if (x0 > x1 || y0 > y1) continue;
+    if (x0 < bx0) bx0 = x0; if (x1 > bx1) bx1 = x1; if (y0 < by0) by0 = y0; if (y1 > by1) by1 = y1;
+    const d0x = (by - cy) / den, d0y = (cx - bx) / den, d1x = (cy - ay) / den, d1y = (ax - cx) / den;
+    const za = p0[2], zb = p1[2], zc = p2[2], r = o.cr | 0, g = o.cg | 0, b = o.cb | 0;
+    for (let y = y0; y <= y1; y++) {
+      const px0 = x0 + 0.5, py = y + 0.5;
+      let w0 = ((by - cy) * (px0 - cx) + (cx - bx) * (py - cy)) / den, w1 = ((cy - ay) * (px0 - cx) + (ax - cx) * (py - cy)) / den, idx = y * BW + x0;
+      for (let x = x0; x <= x1; x++, idx++, w0 += d0x, w1 += d1x) {
+        const w2 = 1 - w0 - w1;
+        if (w0 < -0.002 || w1 < -0.002 || w2 < -0.002) continue;
+        const z = w0 * za + w1 * zb + w2 * zc;
+        if (z > depth[idx]) { depth[idx] = z; ids[idx] = o.pid; const j = idx * 4; data[j] = r; data[j + 1] = g; data[j + 2] = b; data[j + 3] = 255; }
+      }
+    }
+  }
+  if (outline && bx1 > bx0) {
+    const ocol = mono ? [64, 255, 94] : [42, 29, 34], t = Math.max(2, Math.round(sScale * 0.03 * ss));
+    const X0 = Math.max(0, bx0 - t - 1), X1 = Math.min(BW - 1, bx1 + t + 1), Y0 = Math.max(0, by0 - t - 1), Y1 = Math.min(BH - 1, by1 + t + 1);
+    mask.fill(0); tmp.fill(0);
+    for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) if (ids[y * BW + x] >= 0) for (let d = -t; d <= t; d++) { const xx = x + d; if (xx >= 0 && xx < BW) tmp[y * BW + xx] = 1; }
+    for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) if (tmp[y * BW + x]) for (let d = -t; d <= t; d++) { const yy = y + d; if (yy >= 0 && yy < BH) mask[yy * BW + x] = 1; }
+    for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const i = y * BW + x; if (mask[i] && ids[i] < 0) { const j = i * 4; data[j] = ocol[0]; data[j + 1] = ocol[1]; data[j + 2] = ocol[2]; data[j + 3] = 255; } }
+    // inner contour lines where one primitive passes in front of another (face decals are exempt)
+    tmp.fill(0);
+    for (let y = by0; y < by1; y++) for (let x = bx0; x < bx1; x++) {
+      const i = y * BW + x, a = ids[i]; if (a < 0) continue;
+      for (const n of [i + 1, i + BW]) {
+        const b = ids[n]; if (b < 0 || b === a) continue;
+        const near = depth[i] > depth[n] ? i : n, far = near === i ? n : i, pn = parts[ids[near]], pf = parts[ids[far]];
+        if (Math.abs(depth[i] - depth[n]) < 0.004 || DECAL_CATS.has(pn.cat) || pn.cat === pf.cat) continue;
+        tmp[far] = 1;
+      }
+    }
+    for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) if (tmp[y * BW + x]) { const j = (y * BW + x) * 4; data[j] = ocol[0]; data[j + 1] = ocol[1]; data[j + 2] = ocol[2]; data[j + 3] = 255; }
+  }
+  buf.c.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(buf.cv, 0, 0, W, H);
+  return { S: sScale, ox, oy };
+}
+
+/* =====================================================================
+   6. app state + animation
+   ===================================================================== */
+const app = { cfg: { ...DEFAULT }, state: 'idle', mono: false, outline: true, guides: false, tri: 0.4, yawDrag: 0, tab: 'presets', preset: 'mongi' };
+const speechAt = t => app.state === 'speaking' ? 0.35 + 0.65 * Math.abs(Math.sin(t * 13) * Math.sin(t * 5.3 + 1)) : 0;
+const stage = document.getElementById('stage'), sctx = stage.getContext('2d');
+
+function drawStage(t) {
+  const W = stage.width, H = stage.height, bob = Math.sin(t * 1.4) * 0.05 * (app.state === 'speaking' ? 1.6 : 1);
+  sctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (app.mono) sctx.fillStyle = '#000'; else { const g = sctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#fbf8f3'); g.addColorStop(1, '#e7e1d8'); sctx.fillStyle = g; }
+  sctx.fillRect(0, 0, W, H);
+  const parts = assemble(app.cfg, { t, speech: speechAt(t), state: app.state });
+  if (!app.mono) { sctx.fillStyle = 'rgba(60,40,30,0.16)'; sctx.beginPath(); sctx.ellipse(W / 2, H * 0.86, 120 - bob * 120, 20, 0, 0, 6.2832); sctx.fill(); }
+  const yaw = Math.sin(t * 0.8) * (app.state === 'listening' ? 0.05 : 0.22) + app.yawDrag;
+  const info = renderParts(sctx, parts, { W, H, S: 118, cy: 36, mono: app.mono, outline: app.outline, tri: app.tri, yaw, pitch: Math.sin(t * 0.6) * 0.04, fy: bob, fx: 0 });
+  if (app.guides) drawGuides(info);
+}
+function drawGuides(info) {
+  const cfg = app.cfg, H = cfg.headSize, HT = HEADS[cfg.head] || HEADS.round, hh = HT.s[1] * H, hy = 0.55, BT = BODIES[cfg.body] || BODIES.egg, bh = BT.s[1] * cfg.bodySize, by = -0.25 - bh;
+  const lines = [[hy + hh, '머리 위'], [hy, '머리 중심'], [hy + cfg.eyeY * hh, '눈 라인'], [hy + cfg.eyeY * hh - 0.3 * H, '입 라인'], [hy - hh, '턱'], [by - bh, '발끝']];
+  sctx.setLineDash([6, 5]); sctx.lineWidth = 1; sctx.font = '12px system-ui'; sctx.textBaseline = 'bottom';
+  for (const [y, label] of lines) { const sy = info.oy - y * info.S - (Math.sin(performance.now() / 1000 * 1.4) * 0.05) * info.S; sctx.strokeStyle = app.mono ? 'rgba(255,214,102,.8)' : 'rgba(181,101,29,.7)'; sctx.beginPath(); sctx.moveTo(20, sy); sctx.lineTo(stage.width - 20, sy); sctx.stroke(); sctx.fillStyle = app.mono ? '#ffd666' : '#b5651d'; sctx.fillText(label, 24, sy - 2); }
+  const headH = hh * 2, total = (hy + hh) - (by - bh); sctx.setLineDash([]); sctx.fillStyle = app.mono ? '#ffd666' : '#b5651d'; sctx.font = '600 14px system-ui'; sctx.textAlign = 'right';
+  sctx.fillText(`머리 : 전체 = ${(headH / total * 100).toFixed(0)}%  (치이카와풍 ≈ 60~70%)`, stage.width - 24, 28); sctx.textAlign = 'left';
+}
+function frame(now) { drawStage(now / 1000); requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+
+/* drag to rotate */
+let drag = null;
+stage.addEventListener('pointerdown', e => { drag = { x: e.clientX, y0: app.yawDrag }; stage.setPointerCapture(e.pointerId); stage.style.cursor = 'grabbing'; });
+stage.addEventListener('pointermove', e => { if (drag) app.yawDrag = clamp(drag.y0 + (e.clientX - drag.x) * 0.012, -1.6, 1.6); });
+stage.addEventListener('pointerup', () => { drag = null; stage.style.cursor = 'grab'; });
+stage.addEventListener('dblclick', () => app.yawDrag = 0);
+
+/* =====================================================================
+   7. thumbnails (static renders, re-used for presets and assets)
+   ===================================================================== */
+function thumb(canvas, cfg, only, opts = {}) {
+  const c = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = app.mono ? '#000' : '#f1ede6'; c.fillRect(0, 0, W, H);
+  const parts = opts.parts || assemble(cfg, { t: 0.5, speech: 0, state: 'idle' }, only);
+  renderParts(c, parts, { W, H, S: 60, mono: app.mono, outline: app.outline, tri: app.tri, yaw: opts.yaw ?? 0.35, pitch: 0.08, fit: true, ss: 2 });
+}
+
+/* =====================================================================
+   8. UI wiring
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+function setCfg(patch) { Object.assign(app.cfg, patch); syncUI(); }
+function loadCfg(c) { app.cfg = JSON.parse(JSON.stringify({ ...DEFAULT, ...c })); syncUI(); }
+
+function buildPresets() {
+  const el = $('presets'); el.innerHTML = '';
+  PRESETS.forEach(p => {
+    const b = document.createElement('button'); b.className = 'pcard'; b.dataset.id = p.id;
+    b.innerHTML = `<canvas width="240" height="240"></canvas><b>${p.title}</b><span>${p.blurb}</span>`;
+    b.onclick = () => { app.preset = p.id; loadCfg(p.cfg); document.querySelectorAll('.pcard').forEach(x => x.setAttribute('aria-pressed', String(x === b))); };
+    el.appendChild(b); p._canvas = b.querySelector('canvas');
+  });
+  refreshPresetThumbs();
+}
+function refreshPresetThumbs() { PRESETS.forEach(p => thumb(p._canvas, { ...DEFAULT, ...p.cfg })); }
+
+function tweakPanel(cat) {
+  const keys = (cat === 'head' || cat === 'body') ? TWK.filter(k => ['w', 'h', 'd'].includes(k[0])) : TWK;
+  const d = document.createElement('details'); d.className = 'tw'; d.innerHTML = '<summary>⚙ 크기 · 모양 조정</summary>';
+  keys.forEach(([k, label, mn, mx, def]) => {
+    const r = document.createElement('div'); r.className = 'row';
+    r.innerHTML = `<label>${label}</label><input type="range" min="${mn}" max="${mx}" step="0.01" value="${def}" data-tc="${cat}" data-tk="${k}"><output></output>`;
+    r.querySelector('input').oninput = e => setTw(cat, k, +e.target.value); d.appendChild(r);
+  });
+  const b = document.createElement('button'); b.className = 'btn'; b.textContent = '↺ 초기화'; b.style.marginTop = '4px';
+  b.onclick = () => { const tw = { ...(app.cfg.tw || {}) }; delete tw[cat]; app.cfg.tw = tw; syncUI(); };
+  d.appendChild(b); return d;
+}
+function setTw(cat, k, v) { app.cfg.tw = { ...(app.cfg.tw || {}), [cat]: { ...((app.cfg.tw || {})[cat] || {}), [k]: v } }; syncUI(); }
+
+function buildCustom() {
+  const cats = $('cats'); cats.innerHTML = '';
+  CATS.forEach(cat => {
+    const h = document.createElement('h3'); h.textContent = cat.label; cats.appendChild(h);
+    const row = document.createElement('div'); row.className = 'chips';
+    cat.o.forEach(([val, label]) => { const b = document.createElement('button'); b.className = 'chip'; b.textContent = label; b.dataset.k = cat.k; b.dataset.v = val; b.onclick = () => setCfg({ [cat.k]: val }); row.appendChild(b); });
+    cats.appendChild(row);
+    if (TWEAKABLE.includes(cat.k)) cats.appendChild(tweakPanel(cat.k));
+  });
+  const sl = $('sliders'); sl.innerHTML = '';
+  SLIDERS.forEach(([k, label, mn, mx, step]) => {
+    const r = document.createElement('div'); r.className = 'row'; r.innerHTML = `<label>${label}</label><input type="range" min="${mn}" max="${mx}" step="${step}" data-k="${k}"><output></output>`;
+    r.querySelector('input').oninput = e => setCfg({ [k]: +e.target.value }); sl.appendChild(r);
+  });
+  const co = $('colors'); co.innerHTML = '';
+  COLOR_FIELDS.forEach(([k, label]) => { const l = document.createElement('label'); l.innerHTML = `${label}<input type="color" data-ck="${k}">`; l.querySelector('input').oninput = e => setCfg({ [k]: e.target.value }); co.appendChild(l); });
+  const sw = $('swatches'); sw.innerHTML = '';
+  SWATCHES.forEach(c => { const s = document.createElement('div'); s.className = 'swatch'; s.style.background = c; s.title = '메인 색으로 적용'; s.onclick = () => setCfg({ main: c }); sw.appendChild(s); });
+  $('cname').oninput = e => { app.cfg.name = e.target.value; syncJSON(); };
+}
+function syncUI() {
+  document.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', String(app.cfg[b.dataset.k] === b.dataset.v)));
+  document.querySelectorAll('#sliders input').forEach(i => { i.value = app.cfg[i.dataset.k]; i.nextElementSibling.textContent = (+app.cfg[i.dataset.k]).toFixed(2); });
+  document.querySelectorAll('[data-ck]').forEach(i => i.value = app.cfg[i.dataset.ck]);
+  document.querySelectorAll('[data-tc]').forEach(i => { const v = tweakOf(app.cfg, i.dataset.tc)[i.dataset.tk]; i.value = v; i.nextElementSibling.textContent = (+v).toFixed(2); });
+  $('cname').value = app.cfg.name || ''; syncJSON();
+  document.querySelectorAll('.asset').forEach(a => a.setAttribute('aria-pressed', String(app.cfg[a.dataset.k] === a.dataset.v)));
+  if (assetsBuilt) scheduleAssetRefresh();
+}
+function syncJSON() { $('json').value = JSON.stringify(app.cfg, null, 2); }
+
+/* assets tab */
+let assetsBuilt = false, assetTimer = null;
+function buildAssets() {
+  const host = $('assetlib'); host.innerHTML = '';
+  const sec = (title) => { const h = document.createElement('h3'); h.textContent = title; host.appendChild(h); const g = document.createElement('div'); g.className = 'agrid'; host.appendChild(g); return g; };
+  CATS.forEach(cat => {
+    const g = sec(cat.label);
+    if (TWEAKABLE.includes(cat.k)) host.insertBefore(tweakPanel(cat.k), g);
+    cat.o.forEach(([val, label]) => {
+      if (val === 'none') return;
+      const a = document.createElement('button'); a.className = 'asset'; a.dataset.k = cat.k; a.dataset.v = val;
+      a.innerHTML = `<canvas width="132" height="132"></canvas><small>${label}</small>`;
+      a.onclick = () => setCfg({ [cat.k]: val }); g.appendChild(a); a._cat = cat.k; a._val = val;
+    });
+  });
+  const g = sec('기본 도형 (Primitives)');
+  PRIM_NAMES.forEach(([name, label]) => { const a = document.createElement('div'); a.className = 'asset'; a.innerHTML = `<canvas width="132" height="132"></canvas><small>${label}</small>`; g.appendChild(a); a._prim = name; });
+  assetsBuilt = true; refreshAssets();
+}
+function refreshAssets() {
+  document.querySelectorAll('.asset').forEach(a => {
+    const cv = a.querySelector('canvas');
+    if (a._prim) { thumb(cv, null, null, { parts: [{ prim: a._prim, color: app.cfg.main, p: [0, 0, 0], s: [1, 1, a._prim === 'box' || a._prim === 'sphere' || a._prim === 'cone' || a._prim === 'cylinder' ? 1 : 1], r: a._prim === 'cone' ? [0.2, 0, 0.1] : [0.3, 0, 0], flat: false }], yaw: 0.6 }); return; }
+    const solo = { ...app.cfg, [a._cat]: a._val };
+    thumb(cv, solo, a._cat);
+    a.setAttribute('aria-pressed', String(app.cfg[a._cat] === a._val));
+  });
+}
+function scheduleAssetRefresh() { clearTimeout(assetTimer); assetTimer = setTimeout(() => { if (app.tab === 'assets') refreshAssets(); else assetsDirty = true; }, 120); }
+let assetsDirty = false;
+
+/* study tab */
+$('study').innerHTML = `
+<b>치이카와·먼작귀풍 "작고 둥근" 캐릭터의 비율 문법</b> (저작권 캐릭터는 복제하지 않고 공통 규칙만 정리)
+<ul>
+  <li><b>머리 : 전체 ≈ 60~70%</b> — 2~2.5등신. 머리가 몸의 두 배쯤 크고, 몸은 작은 달걀/콩 모양입니다.</li>
+  <li><b>눈은 아래쪽, 멀리</b> — 얼굴 중심선보다 아래(눈 높이 -0.1 정도)에 있고 좌우로 넓게 벌어져 있습니다. 눈 크기는 작게(0.8배).</li>
+  <li><b>입은 아주 작게</b> — 점, ω, 작은 선 정도. 크게 웃을 때만 입을 벌립니다. 표정이 단순할수록 귀엽습니다.</li>
+  <li><b>볼터치</b> — 눈 바로 아래 바깥쪽에 납작한 분홍 타원. 눈과 입 사이 간격을 채워 줍니다.</li>
+  <li><b>팔다리는 콩</b> — 짧은 콩 모양. 관절 표현이 없고 몸에 붙어 있는 느낌.</li>
+  <li><b>실루엣은 단순하게</b> — 귀, 꼬리 같은 한두 개의 특징만. 무늬는 큰 면 하나(이마, 배).</li>
+  <li><b>색은 파스텔 + 짙은 외곽선</b> — 외곽선을 켜면 투명 디스플레이에서도 형태가 또렷합니다.</li>
+</ul>
+<b>이 툴에서 적용하는 법</b>
+<ul>
+  <li>커스텀 탭 → <b>"치이카와풍 비율 적용"</b> 버튼이 위 수치로 슬라이더를 맞춥니다.</li>
+  <li>상단 <b>"비율 가이드"</b>를 켜면 눈·입·머리·발끝 라인과 머리 비율(%)이 표시됩니다.</li>
+  <li>프리셋 5종은 같은 문법을 쓰되 <b>귀·눈·입·몸·소품</b>을 달리해 성격을 나눴습니다.</li>
+</ul>
+<b>안경(초록 단색)에서 볼 때</b>
+<ul>
+  <li>"초록 단색(안경)" 모드로 바꿔 대비를 확인하세요. 검정(눈동자)은 투명하게 보입니다.</li>
+  <li>색 대신 밝기 차이로 구분되므로 눈동자는 어둡게, 하이라이트와 볼터치는 밝게 두는 게 좋습니다.</li>
+</ul>`;
+
+$('chiiProp').onclick = () => setCfg({ headSize: 1.15, bodySize: 0.82, eyeGap: 0.52, eyeY: -0.12, eyeSize: 0.82, eyes: 'tiny', mouth: 'dot', cheeks: 'blush', arms: 'nub', legs: 'nub', body: 'egg' });
+
+/* tabs */
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  app.tab = b.dataset.tab;
+  document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + app.tab));
+  if (app.tab === 'assets') { if (!assetsBuilt) buildAssets(); else if (assetsDirty) { refreshAssets(); assetsDirty = false; } }
+});
+/* toolbar */
+document.querySelectorAll('#states button').forEach(b => b.onclick = () => { app.state = b.dataset.s; document.querySelectorAll('#states button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
+document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { app.mono = b.dataset.m === 'mono'; document.querySelectorAll('#modes button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); refreshAll(); });
+$('outline').onchange = e => { app.outline = e.target.checked; refreshAll(); };
+$('guides').onchange = e => app.guides = e.target.checked;
+$('tri').oninput = e => { app.tri = +e.target.value; $('triv').textContent = app.tri.toFixed(2); };
+$('tri').onchange = () => refreshAll();
+function refreshAll() { refreshPresetThumbs(); if (assetsBuilt) { if (app.tab === 'assets') refreshAssets(); else assetsDirty = true; } }
+/* persistence + random */
+$('copy').onclick = () => { navigator.clipboard?.writeText($('json').value); };
+$('load').onclick = () => { try { loadCfg(JSON.parse($('json').value)); } catch { alert('JSON 형식이 올바르지 않습니다.'); } };
+$('dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('json').value], { type: 'application/json' })); a.download = (app.cfg.name || 'character') + '.json'; a.click(); };
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+$('rand').onclick = () => {
+  const c = { ...DEFAULT, name: '랜덤' + Math.floor(Math.random() * 99) };
+  CATS.forEach(cat => c[cat.k] = pick(cat.o)[0]);
+  if (c.eyes === 'bulge' && Math.random() < 0.5) c.eyes = 'tiny';
+  c.headSize = 0.95 + Math.random() * 0.3; c.bodySize = 0.75 + Math.random() * 0.3; c.earSize = 0.8 + Math.random() * 0.6;
+  c.eyeGap = 0.35 + Math.random() * 0.25; c.eyeY = -0.15 + Math.random() * 0.2; c.eyeSize = 0.8 + Math.random() * 0.5;
+  const pal = ['#fff1dc', '#ffe27a', '#bfe3ff', '#ffb3c1', '#9ee493', '#d9c9ff', '#f4a259', '#e9f3ff'];
+  c.main = pick(pal); c.sub = pick(pal); c.accent = pick(['#ff5d73', '#7a5cff', '#ffd45e', '#2ec4b6', '#ff9f43']); c.eye = pick(['#3a7bd5', '#2b2024', '#2ec4b6', '#7a5cff']); c.spark = pick(['#fff2a8', '#ff9eb5', '#8ecae6']);
+  loadCfg(c); document.querySelectorAll('.pcard').forEach(x => x.setAttribute('aria-pressed', 'false'));
+};
+
+buildPresets(); buildCustom(); loadCfg(PRESETS[0].cfg);
+document.querySelector('.pcard').setAttribute('aria-pressed', 'true');
+</script>
+</body>
+</html>
