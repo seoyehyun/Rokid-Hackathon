@@ -455,12 +455,13 @@
       <view ink:if="{{hasGuide}}" class="bl">
         <text class="big">{{toTurn}}</text>
         <text class="lab">NEXT TURN</text>
+        <text class="cue">{{message}}</text>
       </view>
       <view ink:if="{{hasGuide}}" class="br">
         <text class="mid">{{remain}}</text>
         <text class="lab">REMAINING · WALKING</text>
       </view>
-      <view ink:else class="status">
+      <view ink:if="{{!hasGuide}}" class="status">
         <text class="message">{{message}}</text>
         <text class="detail">{{detail}}</text>
       </view>
@@ -485,13 +486,14 @@
   .tr { position: absolute; right: 14px; top: 12px; z-index: 2; align-items: flex-end; gap: 2px; max-width: 55%; }
   .tr1 { font-size: 11px; color: rgba(64, 255, 94, 0.48); }
   .tr2 { font-size: 10px; color: rgba(64, 255, 94, 0.48); }
-  .bl { position: absolute; left: 16px; bottom: 12px; z-index: 2; }
-  .br { position: absolute; right: 16px; bottom: 12px; z-index: 2; align-items: flex-end; }
-  .big { font-size: 40px; line-height: 44px; font-weight: 600; color: #40ff5e; }
-  .mid { font-size: 20px; line-height: 24px; font-weight: 600; color: rgba(64, 255, 94, 0.72); }
-  .lab { font-size: 10px; letter-spacing: 0.08em; color: rgba(64, 255, 94, 0.48); }
-  .status { position: absolute; left: 16px; bottom: 12px; z-index: 2; gap: 3px; width: 80%; }
-  .message { font-size: 15px; line-height: 20px; }
-  .detail { font-size: 11px; color: rgba(64, 255, 94, 0.72); }
+  .bl { position: absolute; left: 16px; bottom: 12px; z-index: 2; gap: 4px; }
+  .br { position: absolute; right: 16px; bottom: 12px; z-index: 2; align-items: flex-end; gap: 4px; }
+  .big { font-size: 40px; line-height: 46px; font-weight: 600; color: #40ff5e; }
+  .mid { font-size: 20px; line-height: 26px; font-weight: 600; color: rgba(64, 255, 94, 0.72); }
+  .lab { font-size: 10px; line-height: 14px; letter-spacing: 0.08em; color: rgba(64, 255, 94, 0.48); }
+  .cue { margin-top: 6px; font-size: 14px; line-height: 20px; color: rgba(64, 255, 94, 0.72); }
+  .status { position: absolute; left: 16px; bottom: 12px; z-index: 2; gap: 6px; width: 80%; }
+  .message { font-size: 15px; line-height: 22px; }
+  .detail { font-size: 11px; line-height: 16px; color: rgba(64, 255, 94, 0.72); }
   .bubble { position: absolute; z-index: 4; left: 40%; top: 18%; font-size: 16px; padding: 6px 12px; border-radius: 10px; border-width: 1px; border-style: solid; border-color: #40ff5e; background-color: #031a08; }
 </style>
