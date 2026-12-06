@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import { createHmac } from 'node:crypto';
 import { once } from 'node:events';
 import { spawnSync } from 'node:child_process';
@@ -1096,4 +1096,23 @@ test('unauthorized voice requests explain device pairing without exposing the se
     assert.doesNotMatch(error.message, /private server detail/);
     return true;
   });
+});
+
+
+test('voice start accepts empty chunked proxy requests but rejects actual body bytes', async (t) => {
+  let starts = 0;
+  const base = await listen(t, createVoiceHandler({
+    authorize: () => 'owner',
+    service: { startAgent: async () => { starts++; return { started: true }; } },
+  }));
+  const url = base + '/voice/sessions/11111111-1111-1111-1111-111111111111/start';
+  const send = (body) => new Promise((resolve, reject) => {
+    const request = httpRequest(url, { method: 'POST', headers: { 'Transfer-Encoding': 'chunked' } }, response => {
+      response.resume(); response.on('end', () => resolve(response.statusCode));
+    });
+    request.on('error', reject); request.end(body);
+  });
+  assert.equal(await send(), 200);
+  assert.equal(await send('unexpected body'), 413);
+  assert.equal(starts, 1);
 });

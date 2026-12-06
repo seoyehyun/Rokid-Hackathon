@@ -52,6 +52,29 @@ async function waitForClient(response, action) {
   }
 }
 
+// A reverse proxy may frame an empty POST as chunked. Reject actual bytes,
+// rather than treating the framing header alone as a nonempty request body.
+function requireEmptyBody(request) {
+  if (Number(request.headers['content-length'] ?? 0) > 0)
+    return Promise.reject(new ServiceError(413, 'BODY_NOT_ALLOWED'));
+  if (request.readableEnded) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => finish(new ServiceError(408, 'BODY_TIMEOUT')), 5000);
+    const data = (chunk) => { if (chunk.length) finish(new ServiceError(413, 'BODY_NOT_ALLOWED')); };
+    const end = () => finish();
+    const aborted = () => finish(new ServiceError(400, 'BODY_ABORTED'));
+    function finish(error) {
+      clearTimeout(timer);
+      request.removeListener('data', data);
+      request.removeListener('end', end);
+      request.removeListener('error', aborted);
+      request.removeListener('aborted', aborted);
+      if (error) { request.pause(); reject(error); } else resolve();
+    }
+    request.on('data', data).once('end', end).once('error', aborted).once('aborted', aborted);
+  });
+}
+
 /** Demo authentication. Use an application authorizer returning a stable user ID in production. */
 export function bearerAuthorizer(token) {
   if (typeof token !== 'string' || token.length < 24 || /\s/.test(token)) {
@@ -160,8 +183,8 @@ export function createVoiceHandler({ service, authorize, allowedOrigins = [], lo
         !outlineRoute &&
         !trackRoute
       ) {
-        response.setHeader('Connection', 'close');
-        throw new ServiceError(413, 'BODY_NOT_ALLOWED');
+        try { await requireEmptyBody(request); }
+        catch (error) { response.setHeader('Connection', 'close'); throw error; }
       }
       const owner = await authorize(request);
       if (typeof owner !== 'string' || !owner) throw new ServiceError(401, 'UNAUTHORIZED');
