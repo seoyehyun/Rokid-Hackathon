@@ -43,6 +43,10 @@
       error: false,
       busy: false,
       bubble: '',
+      clock: '',
+      remain: '',
+      hint: '',
+      hasGuide: false,
       note: '',
       heard: '',
       width: 320,
@@ -92,7 +96,10 @@
           delete next.arrow;
           if ('guide' in next) {
             this.setGuide(next.guide);
-            next.toTurn = next.guide && next.guide.kind !== 'arrived' ? next.guide.toTurn + ' m' : '';
+            const g = next.guide;
+            next.hasGuide = !!g;
+            next.toTurn = g ? (g.kind === 'arrived' ? '◎' : g.toTurn + ' m') : '';
+            next.remain = g ? `${g.remaining} m · ${g.minutes} min` : '';
             delete next.guide;
           }
           this.setData(next);
@@ -109,6 +116,13 @@
       this.camera = makeCamera(VW, this.vh);
       this.setData({ width: 320, height: Math.round((320 * h) / w), displayWidth: w, displayHeight: h });
       this.timer = setInterval(() => this.draw(), 120);
+      this.updateClock();
+      this.clockTimer = setInterval(() => this.updateClock(), 20000);
+    },
+    updateClock() {
+      if (this.dead) return;
+      const d = new Date(Date.now() + 9 * 3600000);
+      this.setData({ clock: String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0') });
     },
     spokenDestination(query) {
       if (!query?.dest) return null;
@@ -128,7 +142,7 @@
       this.tutorial = null;
       this.guide = null;
       this.arrow = null;
-      this.setData({ phase: 'guide', error: false, toTurn: '', message: '', detail: '', title: d.name });
+      this.setData({ phase: 'guide', error: false, toTurn: '', remain: '', hint: '', hasGuide: false, message: '', detail: '', title: d.name });
       void this.live.navigate(d.id && d.id !== 'custom' ? d.id : d);
     },
     // New guidance: rebuild the 3D arrow; a different kind restarts the companion's flight.
@@ -216,7 +230,7 @@
       this.tutorial = -1;
       this.guide = null;
       this.arrow = null;
-      this.setData({ phase: 'guide', error: false, title: 'Tutorial', note: '', bubble: '' });
+      this.setData({ phase: 'guide', error: false, title: 'TUTORIAL', hint: '', note: '', bubble: '' });
       this.advance();
     },
     advance() {
@@ -230,9 +244,12 @@
         minutes: 5,
       });
       this.setData({
+        title: `TUTORIAL ${this.tutorial + 1}/${TUTORIAL.length}`,
+        hint: 'tap or Enter: next · Back: exit',
         message: step.text,
-        detail: `Tutorial ${this.tutorial + 1}/${TUTORIAL.length} · tap or Enter: next · Back: exit`,
-        toTurn: step.kind === 'arrived' ? '' : step.toTurn + ' m',
+        hasGuide: true,
+        toTurn: step.kind === 'arrived' ? '◎' : step.toTurn + ' m',
+        remain: step.kind === 'arrived' ? '0 m' : '310 m · 5 min',
         error: false,
       });
     },
@@ -332,7 +349,7 @@
       this.live.stop();
       this.guide = null;
       this.arrow = null;
-      this.setData({ phase: 'pick', error: false, bubble: '', toTurn: '' });
+      this.setData({ phase: 'pick', error: false, bubble: '', toTurn: '', remain: '', hint: '', hasGuide: false });
     },
     choose(event) {
       const index = Number(event.currentTarget?.dataset?.index);
@@ -386,6 +403,7 @@
     onUnload() {
       this.dead = true;
       clearInterval(this.timer);
+      clearInterval(this.clockTimer);
       clearTimeout(this.bubbleTimer);
       this.stopListening();
       this.familiar?.stop();
@@ -429,9 +447,20 @@
         height="{{height}}"
         style="width:{{displayWidth}}px;height:{{displayHeight}}px;"
       ></canvas>
-      <view class="info">
-        <text class="title">{{title}}</text>
-        <text ink:if="{{toTurn}}" class="turn">{{toTurn}}</text>
+      <text class="clock">{{clock}}</text>
+      <view class="tr">
+        <text class="tr1">{{title}}</text>
+        <text ink:if="{{hint}}" class="tr2">{{hint}}</text>
+      </view>
+      <view ink:if="{{hasGuide}}" class="bl">
+        <text class="big">{{toTurn}}</text>
+        <text class="lab">NEXT TURN</text>
+      </view>
+      <view ink:if="{{hasGuide}}" class="br">
+        <text class="mid">{{remain}}</text>
+        <text class="lab">REMAINING · WALKING</text>
+      </view>
+      <view ink:else class="status">
         <text class="message">{{message}}</text>
         <text class="detail">{{detail}}</text>
       </view>
@@ -452,9 +481,16 @@
   .layer { position: absolute; left: 0; top: 0; }
   .back { z-index: 1; }
   .front { z-index: 3; }
-  .info { position: absolute; left: 16px; bottom: 12px; z-index: 2; gap: 3px; width: 70%; }
-  .title { font-size: 12px; color: rgba(64, 255, 94, 0.72); }
-  .turn { font-size: 38px; line-height: 42px; }
+  .clock { position: absolute; left: 14px; top: 10px; z-index: 2; font-size: 18px; font-weight: 600; color: rgba(64, 255, 94, 0.72); }
+  .tr { position: absolute; right: 14px; top: 12px; z-index: 2; align-items: flex-end; gap: 2px; max-width: 55%; }
+  .tr1 { font-size: 11px; color: rgba(64, 255, 94, 0.48); }
+  .tr2 { font-size: 10px; color: rgba(64, 255, 94, 0.48); }
+  .bl { position: absolute; left: 16px; bottom: 12px; z-index: 2; }
+  .br { position: absolute; right: 16px; bottom: 12px; z-index: 2; align-items: flex-end; }
+  .big { font-size: 40px; line-height: 44px; font-weight: 600; color: #40ff5e; }
+  .mid { font-size: 20px; line-height: 24px; font-weight: 600; color: rgba(64, 255, 94, 0.72); }
+  .lab { font-size: 10px; letter-spacing: 0.08em; color: rgba(64, 255, 94, 0.48); }
+  .status { position: absolute; left: 16px; bottom: 12px; z-index: 2; gap: 3px; width: 80%; }
   .message { font-size: 15px; line-height: 20px; }
   .detail { font-size: 11px; color: rgba(64, 255, 94, 0.72); }
   .bubble { position: absolute; z-index: 4; left: 40%; top: 18%; font-size: 16px; padding: 6px 12px; border-radius: 10px; border-width: 1px; border-style: solid; border-color: #40ff5e; background-color: #031a08; }
