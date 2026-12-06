@@ -38,6 +38,7 @@ export default {
  async talk(){
   if(this.voice){await this.endVoice();return;}
   if(this.voiceStarting)return;
+  if(!this.paired){this.setData({showPair:!!this.data.pairCode,voiceStatus:'Connection required',caption:this.data.pairCode?'Enter this code in the companion app to enable voice.':'Waiting for the companion server. Please try again shortly.'});return;}
   this.voiceStarting=true;this.setData({voiceStatus:'Connecting…',caption:''});
   const backend=createHttpVoiceBackend({baseURL:configuration.backendURL,allowPrivateHttp:true,authorization:this.familiar.authorization});
   this.voiceBackend=backend;

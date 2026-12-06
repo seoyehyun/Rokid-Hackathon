@@ -1,0 +1,14 @@
+node_modules
+.env
+.env.*
+**/.env
+**/.env.*
+.local
+**/.local
+.git
+.agents
+.agora
+releases
+**/configuration.local.js
+**/.aix
+*.log

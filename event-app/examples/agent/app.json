@@ -1,7 +1,9 @@
 {
   "pages": [
     "pages/home/index",
-    "pages/call/index"
+    "pages/call/index",
+    "pages/navigation/index",
+    "pages/object/index"
   ],
   "permissions": [
     "RECORD_AUDIO",

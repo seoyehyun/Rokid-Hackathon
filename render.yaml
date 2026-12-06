@@ -1,0 +1,31 @@
+# Creating this service incurs hosting/storage charges. Review the plan before deploying.
+services:
+  - type: web
+    name: familiar-companion-api
+    runtime: docker
+    region: singapore
+    plan: 1c-2g
+    numInstances: 1
+    autoDeployTrigger: off
+    dockerfilePath: ./event-app/Dockerfile
+    dockerContext: ./event-app
+    healthCheckPath: /api/status
+    disk:
+      name: familiar-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: AGORA_APP_ID
+        sync: false
+      - key: AGORA_APP_CERTIFICATE
+        sync: false
+      - key: AGORA_AGENT_PROFILE
+        value: seoul-guide
+      - key: AGORA_AREA
+        value: AP
+      - key: AGORA_ASR_LANGUAGE
+        value: ko-KR
+      - key: AGORA_WHIP_BASE_URL
+        sync: false
+      - key: AGORA_AGENTS_API_BASE_URL
+        sync: false

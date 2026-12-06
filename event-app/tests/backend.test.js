@@ -1082,3 +1082,18 @@ test('track route segments a fresh photo without sending it to the voice agent',
     assert.equal((await track(bad)).status, 400);
   assert.equal((await track({ image: 'bm90IGFuIGltYWdl', box })).status, 200);
 });
+
+
+test('unauthorized voice requests explain device pairing without exposing the server body', async () => {
+  const backend = createHttpVoiceBackend({
+    baseURL: 'https://voice.example.test',
+    authorization: 'Bearer demo',
+    fetch: async () => new Response('private server detail', { status: 401 }),
+  });
+  await assert.rejects(backend.createSession(), (error) => {
+    assert.equal(error.code, 'BACKEND');
+    assert.match(error.message, /Connect your glasses/);
+    assert.doesNotMatch(error.message, /private server detail/);
+    return true;
+  });
+});
