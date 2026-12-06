@@ -316,6 +316,28 @@ function meshFor(prim, s, L) {
       T.push(...discTris(seg, cap, 1), ...discTris(seg, cap, -1));
       return finish(T, true);
     };
+  } else if (prim === 'umbrella') {
+    key = 'umbrella-dome';
+    make = () => {
+      const T = [];
+      const point = (r, i) => {
+        const a = (Math.PI * 2 * i) / 32;
+        return [
+          r * Math.cos(a),
+          Math.cos((r * Math.PI) / 2) + (r === 1 ? 0.12 * Math.abs(Math.sin(a * 4)) : 0),
+          r * Math.sin(a),
+        ];
+      };
+      for (let k = 0; k < 5; k++)
+        for (let i = 0; i < 32; i++) {
+          const a = point(k / 5, i),
+            b = point(k / 5, i + 1);
+          const c = point((k + 1) / 5, i + 1),
+            d = point((k + 1) / 5, i);
+          T.push([a, b, c], [a, c, d]);
+        }
+      return finish(T, false);
+    };
   } else if (prim === 'cone') {
     const rw = Math.max(sx, sz),
       seg = clampI((Math.PI * 2 * rw) / L, 5, 28),
@@ -1305,10 +1327,61 @@ function assemble(cfg, st, only) {
       flat: true,
     });
   else if (cfg.acc === 'umbrella') {
-    add('cone', A, [hw * 0.45, ht + 0.98, 0], [0.85, 0.3, 0.85], { r: [0, 0, -0.25], d: 1 });
-    add('cylinder', '#7a5a3a', [hw * 0.45 + 0.05, ht + 0.52, 0], [0.03, 0.5, 0.03], {
-      r: [0, 0, -0.25],
-      d: 0,
+    const open = clamp(st.umbrellaOpen ?? 1, 0, 1);
+    const raise = clamp(st.umbrellaRaise ?? 1, 0, 1);
+    const gripX = bw + 0.24,
+      gripY = shy + 0.04 + raise * 0.2,
+      gripZ = 0.15;
+    const top = ht + 0.72 + raise * 0.16;
+    const topX = gripX * (1 - open) + 0.12 * open;
+    const shaftAngle = -Math.atan2(topX - gripX, top - gripY);
+    // The shaft touches the paw. A narrow wrapped canopy opens radially above the ears.
+    add(
+      'cylinder',
+      '#c9bda0',
+      [(gripX + topX) / 2, (gripY + top) / 2, gripZ],
+      [0.025, Math.hypot(top - gripY, topX - gripX) / 2, 0.025],
+      { r: [0, 0, shaftAngle], d: 0 },
+    );
+    const radius = 0.1 + open * 1.52;
+    const depth = 0.85 - open * 0.23;
+    const rimY = top - depth;
+    add('umbrella', '#b5e4c4', [topX, rimY, gripZ], [radius, depth, radius], { d: 1 });
+    // Eight curved ribs make the opening readable even on a monochrome display.
+    for (let rib = 0; rib < 8; rib++) {
+      const angle = (Math.PI * 2 * rib) / 8;
+      for (let j = 0; j < 5; j++) {
+        const point = (r) => [
+          topX + radius * r * Math.cos(angle),
+          rimY + depth * Math.cos((r * Math.PI) / 2) + 0.012,
+          gripZ + radius * r * Math.sin(angle),
+        ];
+        const a = point(j / 5),
+          b = point((j + 1) / 5);
+        const dx = b[0] - a[0],
+          dy = b[1] - a[1],
+          dz = b[2] - a[2];
+        add(
+          'cylinder',
+          '#435e49',
+          a.map((v, i) => (v + b[i]) / 2),
+          [0.013, Math.hypot(dx, dy, dz) / 2, 0.013],
+          { r: [Math.atan2(dz, Math.hypot(dx, dy)), 0, -Math.atan2(dx, dy)], d: 0 },
+        );
+      }
+    }
+    add('sphere', '#eee1bd', [topX, top + 0.04, gripZ], [0.045, 0.06, 0.045], { d: 0 });
+    // Replace the free right arm with a bent holding arm, so it never swings through the shaft.
+    for (let i = parts.length - 1; i >= 0; i--)
+      if (parts[i].cat === 'arms' && parts[i].p[0] > 0) parts.splice(i, 1);
+    add('cylinder', cfg.main, [bw + 0.1, shy + raise * 0.1, 0.14], [0.11, 0.22, 0.11], {
+      r: [0, 0, -0.9],
+      cat: 'umbrella-arm',
+      d: 1,
+    });
+    add('sphere', cfg.main, [gripX, gripY, gripZ + 0.025], [0.13, 0.13, 0.13], {
+      cat: 'umbrella-arm',
+      d: 1,
     });
   }
 
@@ -1340,29 +1413,30 @@ function assemble(cfg, st, only) {
       );
     }
   // Articulate original upstream meshes without replacing their geometry.
-  const stride = Math.sin(t * 13),
-    run = st.state === 'running';
+  const walking = st.state === 'walking';
+  const stride = Math.sin(t * (walking ? 4.2 : 7)),
+    run = walking || st.state === 'running';
   const eyelidScale = st.state === 'sleeping' ? 0.13 : t % 4.6 > 4.43 ? 0.1 : 1;
   for (const p of parts) {
     const side = p.p[0] < 0 ? -1 : 1;
     if (p.cat === 'legs' && run) {
-      p.p[1] += Math.max(0, stride * side) * 0.18;
-      p.p[2] += stride * side * 0.22;
-      p.r[0] += stride * side * 0.5;
+      p.p[1] += Math.max(0, stride * side) * (walking ? 0.08 : 0.14);
+      p.p[2] += stride * side * (walking ? 0.12 : 0.18);
+      p.r[0] += stride * side * (walking ? 0.28 : 0.4);
     }
     if (p.cat === 'arms') {
       if (run) {
-        p.r[0] -= stride * side * 0.65;
+        p.r[0] -= stride * side * (walking ? 0.2 : 0.4);
         p.p[2] -= stride * side * 0.15;
       }
       if (['wave', 'jump'].includes(st.state) && side > 0) {
         p.p[1] += 0.3;
-        p.r[2] += 0.7 + Math.sin(t * 9) * 0.4;
+        p.r[2] += 0.7 + Math.sin(t * 3.5) * 0.18;
       }
       if (st.state === 'grooming') {
         p.p[1] += 0.3;
         p.p[2] += 0.3;
-        p.r[0] += Math.sin(t * 7) * 0.3;
+        p.r[0] += Math.sin(t * 3) * 0.15;
       }
       if (st.state === 'stretch') {
         p.p[1] += 0.3;
@@ -1370,14 +1444,52 @@ function assemble(cfg, st, only) {
       }
     }
     if (p.cat === 'eyes') p.s[1] *= eyelidScale;
+    if (p.cat === 'body') {
+      p.s[1] *= 1 + Math.sin(t * 1.4) * 0.012;
+    }
     if (p.cat === 'ears') {
       p.r[2] += side * Math.sin(t * 3.5) * 0.035;
     }
     if (p.cat === 'tail') {
-      p.p[2] += Math.sin(t * (run ? 9 : 2.4)) * 0.08;
+      p.p[2] += Math.sin(t * (run ? 2.8 : 1.3) - 0.5) * 0.055;
     }
   }
+  const rest = clamp(st.restAmount || 0, 0, 1);
+  const ground = ly - (cfg.legs === 'cyl' ? 0.4 : 0.18);
+  if (rest)
+    for (const p of parts) {
+      if (p.cat === 'sparkle') continue;
+      p.p[1] = ground + (p.p[1] - ground) * (1 - rest * 0.23);
+      if (p.cat === 'legs') {
+        p.p[2] += rest * 0.3;
+        p.r[0] -= rest * 0.4;
+      }
+      if (p.cat === 'eyes') p.s[1] *= 1 - rest * 0.55;
+      if (p.cat === 'arms') {
+        p.r[2] += (p.p[0] > 0 ? 1 : -1) * rest * 0.4;
+      }
+    }
   applyTweaks(parts, cfg);
+  const mat = clamp(st.matOpen || 0, 0, 1);
+  if (mat > 0.001) {
+    cur = 'picnic-mat';
+    const length = 0.12 + mat * 2.0;
+    for (let x = 0; x < 6; x++)
+      for (let z = 0; z < 5; z++) {
+        add(
+          'box',
+          (x + z) % 2 ? '#b6dbb2' : '#466b46',
+          [-1.5 + (x + 0.5) * 0.5, ground - 0.035, -0.65 + ((z + 0.5) * length) / 5],
+          [0.25, 0.025, length / 10],
+          { d: 0 },
+        );
+      }
+    if (mat < 0.99)
+      add('cylinder', '#a6cba2', [0, ground + 0.06, -0.65 + length], [0.08, 1.5, 0.08], {
+        r: [0, 0, Math.PI / 2],
+        d: 0,
+      });
+  }
   return only ? parts.filter((p) => p.cat === only || p.solo === only) : parts;
 }
 
@@ -1466,19 +1578,24 @@ function renderParts(ctx, parts, v) {
       prep.push({ sc, pid, cr, cg, cb });
     }
   }
-  let sScale = S,
-    ox = W / 2,
-    oy = H / 2 + cy0;
-  if (fit && isFinite(minx)) {
-    const w = maxx - minx,
-      h = maxy - miny;
-    sScale = Math.min((W * 0.82) / w, (H * 0.82) / h);
-    ox = W / 2 - ((minx + maxx) / 2) * sScale;
-    oy = H / 2 + ((miny + maxy) / 2) * sScale;
-  }
-  sScale *= v.zoom || 1;
-  ox += (v.shift || 0) * W;
-  oy += (v.lift || 0) * H;
+  // Fit after zoom and body motion, including the entire accessory and all sparkles.
+  // Clamp the translated bounding box, never crop geometry to manufacture depth.
+  const w = Math.max(0.001, maxx - minx),
+    h = Math.max(0.001, maxy - miny);
+  const padX = W * 0.045,
+    padY = H * 0.07;
+  const baseScale = fit && isFinite(minx) ? Math.min((W * 0.82) / w, (H * 0.82) / h) : S;
+  const sScale = Math.min(
+    baseScale * Math.max(0.001, v.zoom ?? 1),
+    (W - 2 * padX) / w,
+    (H - 2 * padY) / h,
+  );
+  const fx = (v.fx || 0) * sScale,
+    fy = (v.fy || 0) * sScale;
+  let ox = W / 2 - ((minx + maxx) / 2) * sScale + (v.shift || 0) * W;
+  let oy = H / 2 + ((miny + maxy) / 2) * sScale + cy0 + (v.lift || 0) * H;
+  ox = clamp(ox, padX - minx * sScale - fx, W - padX - maxx * sScale - fx);
+  oy = clamp(oy, padY + maxy * sScale + fy, H - padY + miny * sScale + fy);
   const BW = Math.round(W * ss),
     BH = Math.round(H * ss),
     buf = getBuf(BW, BH, ctx),
@@ -1487,8 +1604,6 @@ function renderParts(ctx, parts, v) {
   depth.fill(-1e9);
   ids.fill(-1);
   data.fill(0);
-  const fx = (v.fx || 0) * sScale,
-    fy = (v.fy || 0) * sScale;
   let bx0 = BW,
     bx1 = 0,
     by0 = BH,

@@ -1,6 +1,7 @@
 import { defaultPet } from '/shared/pet.js';
 import { drawPet } from '/shared/renderer.js';
-import { sceneFrame, idleFrame } from '/shared/scenes.js';
+import { sceneFrame, idleFrame, sceneDuration } from '/shared/scenes.js';
+import { createRainWatch } from '/shared/rain-watch.js';
 import { createLiveHome } from '/shared/live-home.js';
 const $ = (id) => document.getElementById(id),
   ctx = $('scene').getContext('2d');
@@ -64,17 +65,54 @@ for (const b of document.querySelectorAll('[data-scene]'))
       $('description').textContent = 'Start a live conversation with Talk on your glasses.';
     }
   };
+let rainScene = null,
+  rainNoticeTimer = null;
+const rainWatch = createRainWatch({
+  api,
+  geo: navigator.geolocation,
+  storage: localStorage,
+  onStatus: (message) => {
+    $('rain-status').textContent = message;
+  },
+  onAlert: (alert) => {
+    rainScene = { kind: 'rain', start: Date.now() };
+    $('bubble').textContent = alert.message;
+    clearTimeout(rainNoticeTimer);
+    rainNoticeTimer = setTimeout(
+      () => {
+        rainScene = null;
+        $('bubble').textContent = '';
+      },
+      sceneDuration('rain') * 1000,
+    );
+  },
+});
 let paused = false;
 document.addEventListener('visibilitychange', () => {
   paused = document.hidden;
-  if (paused) live.stop();
-  else live.home();
+  if (paused) {
+    live.stop();
+    rainWatch.stop();
+    clearTimeout(rainNoticeTimer);
+    rainScene = null;
+    $('bubble').textContent = '';
+  } else {
+    live.home();
+    rainWatch.start();
+  }
 });
-window.addEventListener('pagehide', () => live.stop());
+window.addEventListener('pagehide', () => {
+  live.stop();
+  rainWatch.stop();
+  clearTimeout(rainNoticeTimer);
+});
 function frame(t) {
   if (!paused && t - last > 90) {
     last = t;
-    const event = scene ? sceneFrame(scene.kind, (Date.now() - scene.start) / 1000) : null,
+    const currentScene = rainScene || scene;
+    const event = currentScene
+        ? sceneFrame(currentScene.kind, (Date.now() - currentScene.start) / 1000)
+        : null,
       active = event && !event.done;
     $('clock').textContent = new Intl.DateTimeFormat('en-US', {
       hour: '2-digit',
@@ -92,15 +130,19 @@ function frame(t) {
           }
         : defaultPet;
     $('scene').classList.toggle('foreground', !!(active && event.foreground));
-    drawPet(ctx, p, {
-      width: 640,
-      height: 400,
-      time: t / 1000,
-      green: true,
-      ...(active ? event : idleFrame(t / 1000)),
-    });
+    if (active && event.visible === false) {
+      ctx.clearRect(0, 0, 640, 400);
+    } else
+      drawPet(ctx, p, {
+        width: 640,
+        height: 400,
+        time: t / 1000,
+        green: true,
+        ...(active ? event : idleFrame(t / 1000)),
+      });
   }
   requestAnimationFrame(frame);
 }
 live.home();
+if (!document.hidden) rainWatch.start();
 requestAnimationFrame(frame);

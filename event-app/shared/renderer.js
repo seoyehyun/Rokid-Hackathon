@@ -117,6 +117,10 @@ export function drawPet(
     clear = true,
     outline = true,
     pose,
+    umbrellaOpen,
+    umbrellaRaise,
+    matOpen,
+    restAmount,
     zoom = 1,
     shift = 0,
     lift = 0,
@@ -127,7 +131,15 @@ export function drawPet(
   if (clear) ctx.clearRect(0, 0, width, height);
   if (p.appearance.studio) {
     const m = pose || motion(state, time, level, p.behavior?.energy ?? 0.5);
-    const parts = assemble(p.appearance.studio, { t: time, speech: m.mouth, state });
+    const parts = assemble(p.appearance.studio, {
+      t: time,
+      speech: m.mouth,
+      state,
+      umbrellaOpen,
+      umbrellaRaise,
+      matOpen,
+      restAmount,
+    });
     const tileWidth = Math.round(Math.abs(x - width / 2) < 1 ? width : width * 0.46);
     renderParts(ctx, parts, {
       W: tileWidth,
@@ -136,7 +148,7 @@ export function drawPet(
       mono: green,
       outline,
       tri: 0.4,
-      yaw: yaw + Math.sin(time * 0.8) * 0.12,
+      yaw: yaw + Math.sin(time * 0.45) * 0.045,
       pitch: m.tilt * 0.2,
       fit: true,
       ss: 1,
@@ -147,8 +159,8 @@ export function drawPet(
         m.bob +
         (state === 'jump'
           ? Math.abs(Math.sin(time * 4)) * 0.65
-          : state === 'running'
-            ? Math.abs(Math.sin(time * 13)) * 0.1
+          : ['running', 'walking'].includes(state)
+            ? Math.abs(Math.sin(time * (state === 'walking' ? 4.2 : 7))) * 0.035
             : 0),
       offsetX: x - tileWidth / 2,
     });

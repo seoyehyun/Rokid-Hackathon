@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Nyangkku · Live voice simulator</title
+  ><link rel="stylesheet" href="/voice-simulator.css" />
+  <main>
+    <header><span>FAMILIAR / NYANGKKU</span><span>LIVE AGORA VOICE SIMULATOR</span></header>
+    <div class="device">
+      <div class="top">
+        <div class="time"><span id="clock"></span><span id="date"></span></div>
+        <span id="status">Ready</span>
+      </div>
+      <div class="weather" id="weather"></div>
+      <div class="home-hint" id="home-hint">Your companion, a glance away.</div>
+      <canvas id="pet" width="640" height="340"></canvas>
+      <div class="dialogue">
+        <small><span class="voice-dot"></span> NYANGKKU</small
+        ><span id="caption">What can I help you with?</span>
+      </div>
+    </div>
+    <div class="controls">
+      <button id="textconnect">Connect text + voice</button
+      ><button id="connect">Start microphone</button
+      ><button id="rain" disabled>Rain rehearsal</button><button id="stop" disabled>End</button
+      ><input id="query" value="가까이 와" aria-label="Message to Nyangkku" /><button
+        id="send"
+        disabled
+      >
+        Send
+      </button>
+    </div>
+    <button id="activity" disabled>What could we do today?</button>
+    <details class="notes">
+      <summary>Connection &amp; simulator details</summary>
+      <label
+        ><input type="checkbox" id="venue" checked />Use COEX test location (Seoul) · real weather,
+        simulated location</label
+      >Speak after Start voice, or send text to the same Agora agent. Microphone audio is sent to
+      Agora; weather coordinates are sent to Open-Meteo. This browser simulator uses Agora RTC;
+      glasses use WHIP.
+    </details>
+    <p id="evidence">Not connected</p>
+    <p class="notes" id="audio-proof">No incoming audio measured yet</p>
+  </main>
+  <script type="module" src="/voice-simulator.bundle.js"></script>
+</html>

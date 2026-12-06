@@ -112,6 +112,13 @@ export function createAgoraAgentFactory({
     let agentId;
     let uncertainUntil = 0;
     return {
+      async speak(text) {
+        if (!agentId) throw Error('The voice agent is not running.');
+        await client.agents.speak(
+          { appid: appId, agentId, text, priority: 'INTERRUPT', interruptable: true },
+          authorization(),
+        );
+      },
       async getTranscripts() {
         if (!agentId) return [];
         const history = await client.agents.getHistory({ appid: appId, agentId }, authorization());
@@ -169,14 +176,21 @@ export function createAgoraAgentFactory({
                     ? {
                         asr: {
                           vendor: 'deepgram',
-                          language: 'en-US',
-                          params: { language: 'en-US' },
+                          language: asrLanguage || 'en-US',
+                          params: { language: asrLanguage || 'en-US' },
                         },
                         llm: {
                           system_messages: [
                             {
                               role: 'system',
-                              content: pet ? persona(pet) : seoulGuideInstructions,
+                              content:
+                                (pet ? persona(pet) : seoulGuideInstructions) +
+                                (tools.some((t) => t.function?.name === 'getCurrentWeather')
+                                  ? ' For weather questions always call getCurrentWeather first. Use only its live result. If unavailable, explain the issue and never invent weather. Understand Korean requests such as 날씨 알려줘; answer briefly in English.'
+                                  : '') +
+                                (tools.some((t) => t.function?.name === 'controlCompanion')
+                                  ? ' You embody Nyangkku on screen. For movement, umbrella, stop or wait requests, ALWAYS call controlCompanion with the requested action before acknowledging. Understand Korean paraphrases. The latest command replaces the old action. Do not invent weather or call weather when merely asked to open an umbrella. Wait means hold the current position until asked otherwise. For weather-based activity suggestions, call getCurrentWeather first. If suitable, recommend a short picnic and call controlCompanion with picnic so your mat unrolls and you rest. Consider cold, heat and rain: suggest a warm layer for cool weather; do not recommend outdoor picnics during rain or extreme conditions. Never claim to have checked air quality or wind if unavailable. Reply with one short English sentence after the tool succeeds. If it fails, say so.'
+                                  : ''),
                             },
                           ],
                           max_history: 15,

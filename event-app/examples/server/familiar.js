@@ -164,6 +164,9 @@ export function createFamiliarHandler(store, { root, mode = 'LIVE' } = {}) {
         '/style.css',
         '/rokid.html',
         '/rokid-live.html',
+        '/voice-simulator.html',
+        '/voice-simulator.css',
+        '/voice-simulator.bundle.js',
         '/rokid-live.js',
         '/rokid.js',
         '/rokid.css',
@@ -185,6 +188,9 @@ export function createFamiliarHandler(store, { root, mode = 'LIVE' } = {}) {
         const files = {
           '/': 'web/index.html',
           '/rokid.html': 'web/rokid.html',
+          '/voice-simulator.html': 'web/voice-simulator.html',
+          '/voice-simulator.css': 'web/voice-simulator.css',
+          '/voice-simulator.bundle.js': 'web/voice-simulator.bundle.js',
           '/rokid-live.html': 'web/rokid-live.html',
           '/rokid-live.js': 'web/rokid-live.js',
           '/rokid.js': 'web/rokid.js',
@@ -197,6 +203,7 @@ export function createFamiliarHandler(store, { root, mode = 'LIVE' } = {}) {
           '/shared/scenes.js': 'shared/scenes.js',
           '/shared/travel.js': 'shared/travel.js',
           '/shared/live-home.js': 'shared/live-home.js',
+          '/shared/rain-watch.js': 'shared/rain-watch.js',
           '/reference-studio': 'web/reference-studio.html',
         };
         if (!files[p]) fail(404, 'Not found');
@@ -205,7 +212,8 @@ export function createFamiliarHandler(store, { root, mode = 'LIVE' } = {}) {
             p === '/' ||
             p === '/reference-studio' ||
             p === '/rokid.html' ||
-            p === '/rokid-live.html'
+            p === '/rokid-live.html' ||
+            p === '/voice-simulator.html'
               ? 'text/html'
               : p.endsWith('.css')
                 ? 'text/css'
@@ -213,7 +221,9 @@ export function createFamiliarHandler(store, { root, mode = 'LIVE' } = {}) {
           'Cache-Control': 'no-store',
           'X-Content-Type-Options': 'nosniff',
           'Content-Security-Policy':
-            "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
+            p === '/voice-simulator.html'
+              ? "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https://*.agora.io wss://*.agora.io https://*.sd-rtn.com wss://*.sd-rtn.com https://*.agoraio.cn wss://*.agoraio.cn; media-src 'self' blob:; worker-src 'self' blob:; img-src 'self' data:; frame-ancestors 'none'"
+              : "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
         });
         res.end(fs.readFileSync(path.join(root, files[p])));
         return true;

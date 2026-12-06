@@ -35,13 +35,17 @@
     "prepack": "node scripts/build-rtm.js",
     "example:pack": "node scripts/pack-agent.js",
     "familiar:test-server": "node examples/server/familiar-test.js",
-    "test:familiar": "node --test tests/familiar.test.js"
+    "test:familiar": "node --test tests/familiar.test.js",
+    "simulator:build": "esbuild web/voice-simulator.js --bundle --format=esm --outfile=web/voice-simulator.bundle.js"
   },
   "devDependencies": {
     "@types/debug": "4.1.13",
     "@types/node": "22.20.5",
     "@yodaos-pkg/aix-cli": "0.13.0",
+    "agora-agent-client-toolkit": "^2.11.0",
+    "agora-rtc-sdk-ng": "^4.24.10",
     "agora-rtm": "2.3.0",
+    "esbuild": "^0.28.2",
     "prettier": "3.9.10",
     "typescript": "7.0.2"
   },

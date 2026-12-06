@@ -130,15 +130,28 @@ export function createVoiceHandler({ service, authorize, allowedOrigins = [], lo
         const relay = service.authorizeToolCall(toolRoute[1], request.headers.authorization);
         return reply(200, await relay.invoke(await readBody(request)));
       }
+      const speakRoute = /^\/voice\/sessions\/([\da-f-]{36})\/speak$/.exec(path);
       const photoRoute = /^\/voice\/sessions\/([\da-f-]{36})\/photo$/.exec(path);
       const hasBody =
         request.headers['transfer-encoding'] || Number(request.headers['content-length'] ?? 0) > 0;
-      if (hasBody && path !== '/voice/sessions' && toolRoute?.[2] !== 'result' && !photoRoute) {
+      if (
+        hasBody &&
+        path !== '/voice/sessions' &&
+        toolRoute?.[2] !== 'result' &&
+        !photoRoute &&
+        !speakRoute
+      ) {
         response.setHeader('Connection', 'close');
         throw new ServiceError(413, 'BODY_NOT_ALLOWED');
       }
       const owner = await authorize(request);
       if (typeof owner !== 'string' || !owner) throw new ServiceError(401, 'UNAUTHORIZED');
+      if (speakRoute) {
+        const body = await readBody(request);
+        if (!body || Object.keys(body).some((k) => k !== 'text'))
+          throw new ServiceError(400, 'INVALID_SPEECH');
+        return reply(200, await service.speak(speakRoute[1], owner, body.text));
+      }
       if (photoRoute) {
         // Accept an 8 MiB camera image as base64 JSON. Other routes retain the 64 KiB limit.
         const body = await readBody(request, Math.ceil((8 * 1024 * 1024) / 3) * 4 + 128, 15000);

@@ -104,6 +104,10 @@ export function weatherSummary(data, now = Date.now()) {
   const wet = future.find(
     (x) => Number.isFinite(x.probability) && x.probability >= 60 && x.rain > 0,
   );
+  const upcoming = future.find(
+    (x) =>
+      x.time * 1000 > now && Number.isFinite(x.probability) && x.probability >= 60 && x.rain > 0,
+  );
   const probability = Math.max(
     0,
     ...future.map((x) => (Number.isFinite(x.probability) ? x.probability : 0)),
@@ -117,6 +121,9 @@ export function weatherSummary(data, now = Date.now()) {
       ? `${wet.probability}% chance of rain in 3 hours. Bring an umbrella.`
       : `${Math.round(c.temperature_2m)}° · ${probability}% rain chance in 3 hours`;
   return {
+    rainExpectedAt: upcoming ? upcoming.time * 1000 : null,
+    rainProbability: upcoming?.probability ?? 0,
+    expectedRain: upcoming?.rain ?? 0,
     temperature: c.temperature_2m,
     probability,
     rainSoon: rainNow || !!wet,

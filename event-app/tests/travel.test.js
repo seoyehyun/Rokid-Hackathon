@@ -15,6 +15,8 @@ const forecast = {
 };
 test('forecast only reports rain supported by fresh data', () => {
   assert.equal(weatherSummary(forecast, now).rainSoon, true);
+  assert.equal(weatherSummary(forecast, now).rainExpectedAt, now + 3600000);
+  assert.equal(weatherSummary(forecast, now).rainProbability, 75);
   assert.equal(
     weatherSummary(
       { ...forecast, hourly: { ...forecast.hourly, precipitation_probability: [10, 20] } },

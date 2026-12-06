@@ -287,6 +287,15 @@ export function createSessionService({
       return relay.submit(result);
     },
 
+    async speak(id, owner, text) {
+      const record = lookup(id, owner);
+      if (typeof text !== 'string' || !text.trim() || Buffer.byteLength(text, 'utf8') > 512)
+        throw new ServiceError(400, 'INVALID_SPEECH');
+      if (!record.started || typeof record.agent?.speak !== 'function')
+        throw new ServiceError(409, 'AGENT_NOT_RUNNING');
+      await record.agent.speak(text);
+      return { spoken: true };
+    },
     async getTranscripts(id, owner) {
       const record = lookup(id, owner);
       if (typeof record.agent?.getTranscripts !== 'function') {
