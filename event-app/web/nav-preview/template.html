@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>냥꾸 길안내 3D 화살표 미리보기</title>
+<style>
+  :root { --g:#40ff5e; --g72:rgba(64,255,94,.72); --g48:rgba(64,255,94,.48); --g24:rgba(64,255,94,.24); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#050805; color:var(--g72); font:14px/1.45 system-ui,"Malgun Gothic",sans-serif; }
+  main { max-width:1000px; margin:0 auto; padding:16px; }
+  h1 { font-size:18px; margin:0 0 4px; color:var(--g); }
+  p.note { margin:0 0 12px; color:var(--g48); font-size:12px; }
+  .stage { position:relative; width:100%; aspect-ratio:3/2; background:#000; border:1px solid var(--g24); border-radius:6px; overflow:hidden; touch-action:none; cursor:grab; }
+  .stage canvas { position:absolute; inset:0; width:100%; height:100%; }
+  .panel { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px 18px; margin-top:12px; }
+  fieldset { border:1px solid var(--g24); border-radius:6px; padding:8px 10px; margin:0; }
+  legend { color:var(--g48); font-size:11px; letter-spacing:.08em; padding:0 4px; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; }
+  button, label.chk { background:transparent; color:var(--g72); border:1px solid var(--g48); border-radius:5px; padding:5px 10px; font:inherit; cursor:pointer; }
+  button:hover, button.on { background:rgba(64,255,94,.14); color:var(--g); border-color:var(--g); }
+  label.sl { display:flex; align-items:center; gap:8px; font-size:12px; }
+  label.sl input { flex:1; accent-color:#40ff5e; }
+  label.sl b { width:48px; text-align:right; color:var(--g); font-weight:500; }
+  #cap { margin-top:10px; color:var(--g); font-size:15px; min-height:22px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>냥꾸 길안내 · 3D 화살표 미리보기 (웹)</h1>
+  <p class="note">데모 화면입니다. 실제 GPS·경로와 연결되지 않았고, 화살표 모양·거리 문구 규칙은 앱의 routeProgress와 동일하게(100 m 미만이면 회전 화살표) 맞췄습니다. 화면을 드래그하면 시점이 돌아갑니다.</p>
+  <div class="stage" id="stage"><canvas id="bg"></canvas><canvas id="fg"></canvas></div>
+  <div id="cap"></div>
+  <div class="panel">
+    <fieldset><legend>안내 종류</legend><div class="row" id="kinds"></div></fieldset>
+    <fieldset><legend>거리 / 시점</legend>
+      <label class="sl">다음 회전까지<input id="dist" type="range" min="0" max="300" value="80"><b id="distv">80 m</b></label>
+      <label class="sl">시점 회전<input id="cyaw" type="range" min="-70" max="70" value="0"><b id="cyawv">0°</b></label>
+      <label class="sl">시점 높이<input id="cpitch" type="range" min="4" max="45" value="24"><b id="cpitchv">24°</b></label>
+    </fieldset>
+    <fieldset><legend>냥꾸 비행</legend>
+      <div class="row"><button id="replay">▶ 다시 날아가기</button><label class="chk"><input id="loop" type="checkbox" checked> 반복</label><label class="chk"><input id="mono" type="checkbox" checked> 단색 초록</label></div>
+      <label class="sl" style="margin-top:6px">속도<input id="speed" type="range" min="40" max="200" value="100"><b id="speedv">1.0×</b></label>
+    </fieldset>
+  </div>
+</main>
+<script>
+/*__BUNDLE__*/
+</script>
+<script>
+(() => {
+'use strict';
+const W = 960, H = 640, F = 640, HORIZON = 0.40;
+const bg = document.getElementById('bg'), fg = document.getElementById('fg'), stage = document.getElementById('stage');
+for (const c of [bg, fg]) { c.width = W; c.height = H; }
+const bctx = bg.getContext('2d'), fctx = fg.getContext('2d');
+const tile = document.createElement('canvas'); tile.width = 360; tile.height = 270;
+const tctx = tile.getContext('2d');
+const $ = (id) => document.getElementById(id);
+
+const KINDS = [['forward', '직진 ↑'], ['left', '좌회전 ←'], ['right', '우회전 →'], ['uturn', '유턴 ↶'], ['arrived', '도착 ◎']];
+const S = { kind: 'left', dist: 80, yaw: 0, pitch: 24, speed: 1, mono: true, loop: true, flightStart: 0, auto: true };
+
+// ---------- camera ----------
+const CAM_H = 2.3;
+function project(p, S2 = S) {
+  const a = S2.yaw * Math.PI / 180, pt = S2.pitch * Math.PI / 180;
+  let x = p[0], z = p[2] - 0, y = p[1] - CAM_H;
+  const xr = x * Math.cos(a) - z * Math.sin(a), zr = x * Math.sin(a) + z * Math.cos(a);
+  const zc = -y * Math.sin(pt) + zr * Math.cos(pt), yc = y * Math.cos(pt) + zr * Math.sin(pt);
+  if (zc < 0.15) return null;
+  return { x: W / 2 + F * xr / zc, y: H * HORIZON - F * yc / zc, z: zc, k: F / zc };
+}
+
+// ---------- arrow geometry (uniform segments, extruded ribbon) ----------
+// Guidance rule mirrors lib/familiar/travel.js: under 100 m show the turn, otherwise "continue straight".
+function effectiveKind() {
+  if (S.kind === 'arrived') return 'arrived';
+  if (S.kind === 'forward') return 'forward';
+  return S.dist < 100 ? S.kind : 'forward';
+}
+function centerline(kind, d0) {
+  // Returns polyline [[x,z],...] with ~uniform spacing, plus tangent function by index.
+  const pts = [], step = 0.35;
+  const L1 = kind === 'forward' ? 7 : 3.5;
+  let x = 0, z = d0;
+  const push = () => pts.push([x, z]);
+  push();
+  for (let s = 0; s < L1; s += step) { z += step; push(); }
+  if (kind === 'left' || kind === 'right' || kind === 'uturn') {
+    const dir = kind === 'right' ? 1 : -1, R = kind === 'uturn' ? 1.5 : 2.6, total = kind === 'uturn' ? Math.PI : Math.PI / 2;
+    const cx = x + dir * R, cz = z;
+    const n = Math.ceil(total * R / step);
+    for (let i = 1; i <= n; i++) {
+      const th = total * i / n;
+      x = cx - dir * R * Math.cos(th); z = cz + R * Math.sin(th); push();
+    }
+    // short run-out after the bend (forward direction at the end of the bend)
+    const tx = dir * Math.sin(total), tz = Math.cos(total);
+    const run = kind === 'uturn' ? 2.2 : 3.2;
+    for (let s = step; s < run; s += step) { x += tx * step; z += tz * step; push(); }
+  }
+  return pts;
+}
+function buildArrow(kind, d0) {
+  if (kind === 'arrived') return buildRing(d0);
+  const cl = centerline(kind, d0), w = 0.55, hw = 1.5, headLen = 2.3, th = 0.4;
+  const tang = (i) => {
+    const a = cl[Math.max(0, i - 1)], b = cl[Math.min(cl.length - 1, i + 1)];
+    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l];
+  };
+  // end of shaft = where the head begins (headLen back from the end)
+  let cut = cl.length - 1, acc = 0;
+  while (cut > 1 && acc < headLen) { const a = cl[cut], b = cl[cut - 1]; acc += Math.hypot(a[0] - b[0], a[1] - b[1]); cut--; }
+  const side = [], faces = [];
+  for (let i = 0; i <= cut; i++) { const t = tang(i), n = [-t[1], t[0]]; side.push([[cl[i][0] + n[0] * w, cl[i][1] + n[1] * w], [cl[i][0] - n[0] * w, cl[i][1] - n[1] * w]]); }
+  const V = (p, y) => [p[0], y, p[1]];
+  for (let i = 0; i < cut; i++) {
+    const [a1, a2] = side[i], [b1, b2] = side[i + 1];
+    faces.push([V(a1, th), V(b1, th), V(b2, th)], [V(a1, th), V(b2, th), V(a2, th)]);            // top
+    faces.push([V(a1, 0), V(b1, 0), V(b1, th)], [V(a1, 0), V(b1, th), V(a1, th)]);              // side
+    faces.push([V(a2, 0), V(a2, th), V(b2, th)], [V(a2, 0), V(b2, th), V(b2, 0)]);              // side
+  }
+  // head: triangular prism
+  const t = tang(cut), n = [-t[1], t[0]], base = cl[cut], tip = cl[cl.length - 1];
+  const hl = [base[0] + n[0] * hw, base[1] + n[1] * hw], hr = [base[0] - n[0] * hw, base[1] - n[1] * hw];
+  const tipP = [tip[0] + t[0] * 0.2, tip[1] + t[1] * 0.2];
+  const sl = side[cut];
+  faces.push([V(hl, th), V(hr, th), V(tipP, th)]);                           // top
+  faces.push([V(sl[0], th), V(hl, th), V(sl[1], th)], [V(sl[1], th), V(hl, th), V(hr, th)]); // shoulders
+  faces.push([V(hl, 0), V(tipP, 0), V(hl, th)], [V(hl, th), V(tipP, 0), V(tipP, th)]);
+  faces.push([V(hr, 0), V(hr, th), V(tipP, 0)], [V(hr, th), V(tipP, th), V(tipP, 0)]);
+  faces.push([V(hl, 0), V(hl, th), V(hr, th)], [V(hl, 0), V(hr, th), V(hr, 0)]);
+  return { faces, path: cl, kind };
+}
+function buildRing(d0) {  // arrival marker: low-poly ring + pin
+  const faces = [], n = 24, r0 = 1.0, r1 = 1.6, th = 0.25, cz = d0 + 3;
+  const P = (r, a, y) => [r * Math.cos(a), y, cz + r * Math.sin(a)];
+  for (let i = 0; i < n; i++) {
+    const a = i / n * Math.PI * 2, b = (i + 1) / n * Math.PI * 2;
+    faces.push([P(r0, a, th), P(r1, a, th), P(r1, b, th)], [P(r0, a, th), P(r1, b, th), P(r0, b, th)]);
+    faces.push([P(r1, a, 0), P(r1, b, 0), P(r1, b, th)], [P(r1, a, 0), P(r1, b, th), P(r1, a, th)]);
+    faces.push([P(r0, a, 0), P(r0, a, th), P(r0, b, th)], [P(r0, a, 0), P(r0, b, th), P(r0, b, 0)]);
+  }
+  const path = [[0, d0], [0, cz]];
+  return { faces, path, kind: 'arrived' };
+}
+
+// ---------- drawing ----------
+const col = (a, mono) => mono ? `rgba(64,255,94,${a})` : `rgba(120,210,255,${a})`;
+function line3(ctx, a, b, style, lw = 1) {
+  const pa = project(a), pb = project(b);
+  if (!pa || !pb) return;
+  ctx.strokeStyle = style; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+}
+function drawRoad(t) {
+  const m = S.mono, ctx = bctx;
+  // road edges + dashed center lane, scrolling slowly toward the viewer
+  for (const x of [-3.2, 3.2]) line3(ctx, [x, 0, 0.3], [x, 0, 90], col(.5, m), 1.5);
+  for (const x of [-1.6, 1.6]) { const off = (t * 3) % 6; for (let z = -off; z < 90; z += 6) line3(ctx, [x, 0, Math.max(0.3, z)], [x, 0, Math.max(0.3, z + 2.6)], col(.28, m), 1.2); }
+  // crosswalk-ish ground grid for depth
+  for (let z = 4; z < 60; z += 4) line3(ctx, [-3.2, 0, z], [3.2, 0, z], col(.08, m), 1);
+  // low-poly building blocks on both sides
+  for (let i = 0; i < 9; i++) for (const sx of [-1, 1]) {
+    const z0 = 6 + i * 9, hgt = 5 + ((i * 7 + (sx > 0 ? 3 : 0)) % 5) * 2.2, x0 = sx * 5.2, x1 = sx * 9;
+    const c = [[x0, 0, z0], [x1, 0, z0], [x1, 0, z0 + 6], [x0, 0, z0 + 6]];
+    for (let k = 0; k < 4; k++) { const a = c[k], b = c[(k + 1) % 4]; line3(ctx, [a[0], hgt, a[2]], [b[0], hgt, b[2]], col(.16, m)); line3(ctx, a, [a[0], hgt, a[2]], col(.16, m)); }
+    line3(ctx, [x0, 0, z0], [x0, hgt, z0], col(.22, m));
+  }
+  // horizon
+  ctx.strokeStyle = col(.18, m); ctx.beginPath(); ctx.moveTo(0, H * HORIZON); ctx.lineTo(W, H * HORIZON); ctx.stroke();
+}
+const LIGHT = (() => { const v = [-0.4, 0.85, -0.35], l = Math.hypot(...v); return v.map((x) => x / l); })();
+function drawArrow(arrow, t) {
+  const m = S.mono, ctx = bctx, bob = 0.06 * Math.sin(t * 2.4), lift = 0.04 + bob;
+  const tris = [];
+  for (const f of arrow.faces) {
+    const q = f.map((p) => project([p[0], p[1] + lift, p[2]]));
+    if (q.some((v) => !v)) continue;
+    const a = f[0], b = f[1], c = f[2];
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const nl = Math.hypot(...n) || 1; n = n.map((x) => x / nl);
+    const lit = Math.abs(n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+    tris.push({ q, lit, z: (q[0].z + q[1].z + q[2].z) / 3 });
+  }
+  tris.sort((p, r) => r.z - p.z);
+  // ground shadow
+  for (const T of tris) {
+    ctx.beginPath(); ctx.moveTo(T.q[0].x, T.q[0].y); ctx.lineTo(T.q[1].x, T.q[1].y); ctx.lineTo(T.q[2].x, T.q[2].y); ctx.closePath();
+    const v = 0.18 + 0.62 * T.lit;
+    ctx.fillStyle = m ? `rgba(64,255,94,${v})` : `hsl(190 70% ${20 + 50 * T.lit}%)`;
+    ctx.fill();
+    ctx.strokeStyle = m ? 'rgba(160,255,175,.55)' : 'rgba(200,245,255,.5)'; ctx.lineWidth = 1; ctx.stroke();
+  }
+}
+function drawHud(eff) {
+  const ctx = bctx, m = S.mono, c = col(1, m), c72 = col(.72, m), c48 = col(.48, m);
+  const turn = Math.round(S.dist), cue = eff === 'left' ? 'Turn left' : eff === 'right' ? 'Turn right' : eff === 'uturn' ? 'Turn around' : eff === 'arrived' ? 'You have arrived' : 'Continue straight';
+  const text = eff === 'arrived' ? 'You have arrived at Sports Complex Station.' : eff === 'forward' ? `Continue straight for ${turn} m` : `In ${turn} m, ${cue}`;
+  ctx.fillStyle = c72; ctx.font = '600 22px system-ui'; ctx.textAlign = 'left'; ctx.fillText('11:26', 28, 40);
+  ctx.textAlign = 'right'; ctx.font = '14px system-ui'; ctx.fillStyle = c48; ctx.fillText('DEMO · not live', W - 28, 38);
+  ctx.textAlign = 'left'; ctx.fillStyle = c; ctx.font = '600 56px system-ui'; ctx.fillText(eff === 'arrived' ? '◎' : `${turn} m`, 40, H - 60);
+  ctx.font = '16px system-ui'; ctx.fillStyle = c48; ctx.fillText('NEXT TURN', 42, H - 32);
+  ctx.textAlign = 'right'; ctx.fillStyle = c72; ctx.font = '600 30px system-ui'; ctx.fillText('310 m · 5 min', W - 40, H - 60);
+  ctx.font = '16px system-ui'; ctx.fillStyle = c48; ctx.fillText('REMAINING · WALKING', W - 42, H - 32);
+  $('cap').textContent = text;
+}
+function draw(t) {
+  bctx.clearRect(0, 0, W, H);
+  drawRoad(t);
+  const eff = effectiveKind();
+  const d0 = 3 + Math.min(S.dist, 200) * 0.012;
+  const arrow = buildArrow(eff, d0);
+  drawArrow(arrow, t);
+  drawHud(eff);
+  return arrow;
+}
+
+// ---------- Nyangkku flies away along the arrow ----------
+function along(path, s) {
+  // path: [[x,z]] ; extend beyond the end in the last direction
+  const len = [0];
+  for (let i = 1; i < path.length; i++) len.push(len[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
+  const total = len[len.length - 1];
+  const last = path[path.length - 1], prev = path[Math.max(0, path.length - 4)];
+  let dx = last[0] - prev[0], dz = last[1] - prev[1]; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+  if (s >= total) { const e = s - total; return { x: last[0] + dx * e, z: last[1] + dz * e, tx: dx, tz: dz }; }
+  let i = 1; while (i < len.length - 1 && len[i] < s) i++;
+  const k = (s - len[i - 1]) / (len[i] - len[i - 1] || 1), a = path[i - 1], b = path[i];
+  const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1;
+  return { x: a[0] + tx * k, z: a[1] + tz * k, tx: tx / tl, tz: tz / tl };
+}
+const FLIGHT = 7.5; // seconds
+function drawCat(arrow, t) {
+  fctx.clearRect(0, 0, W, H);
+  const el = (performance.now() - S.flightStart) / 1000 * S.speed;
+  window.__cat = { el: Math.round(el * 100) / 100 };
+  if (el < 0 || el > FLIGHT) { if (el > FLIGHT + 1.2 && S.loop) S.flightStart = performance.now(); return; }
+  const u = el / FLIGHT;
+  // 0..0.18: hover near the camera facing us; then fly along the arrow, accelerating, ending far on the horizon.
+  const ease = (x) => x * x * (3 - 2 * x);
+  const hover = Math.min(1, el / 1.3);
+  const flyU = Math.max(0, (el - 1.3) / (FLIGHT - 1.3));
+  const total = arrow.path.reduce((s, p, i) => i ? s + Math.hypot(p[0] - arrow.path[i - 1][0], p[1] - arrow.path[i - 1][1]) : s, 0);
+  const s = Math.pow(flyU, 1.7) * (total + 90);
+  const pos = along(arrow.path, s);
+  // Start hovering close to the viewer just before the arrow, then glide onto the arrow's path.
+  const sx = -0.9, sz = arrow.path[0][1] - 0.4, join = ease(Math.min(1, flyU * 4));
+  const px = flyU > 0 ? sx + (pos.x - sx) * join : sx * ease(hover);
+  const pz = flyU > 0 ? sz + (pos.z - sz) * join : sz;
+  const y = 1.05 + 0.1 * Math.sin(el * 5.2) + 0.35 * Math.min(1, flyU * 2);
+  const p = project([px, y, pz]);
+  window.__cat = { el, px, y, pz, p };
+  if (!p) return;
+  const g = project([px, 0, pz]);
+  const wpx = Math.max(6, F * 1.7 / p.z), hpx = wpx * 270 / 360;
+  const alpha = Math.min(1, el / 0.5) * (1 - Math.max(0, (u - 0.88) / 0.12));
+  fctx.globalAlpha = Math.max(0, alpha);
+  if (g) { fctx.fillStyle = S.mono ? 'rgba(64,255,94,.16)' : 'rgba(0,0,0,.35)'; fctx.beginPath(); fctx.ellipse(g.x, g.y, wpx * 0.34, wpx * 0.08, 0, 0, 7); fctx.fill(); }
+  const turn = ease(Math.min(1, flyU * 3));            // face us while hovering, then turn to fly away
+  const yaw = (Math.PI + 0.5 * pos.tx) * turn;
+  drawPet(tctx, defaultPet, { width: 360, height: 270, time: t, state: flyU > 0 ? 'running' : 'wave', yaw, green: S.mono, outline: false });
+  fctx.drawImage(tile, p.x - wpx / 2, p.y - hpx / 2, wpx, hpx);
+  fctx.globalAlpha = 1;
+}
+
+// ---------- UI ----------
+function renderKinds() {
+  const box = $('kinds'); box.textContent = '';
+  for (const [k, label] of KINDS) {
+    const b = document.createElement('button'); b.textContent = label; b.className = S.kind === k ? 'on' : '';
+    b.onclick = () => { S.kind = k; renderKinds(); S.flightStart = performance.now(); };
+    box.appendChild(b);
+  }
+}
+const bind = (id, key, fmt, scale = 1) => { const el = $(id); const upd = () => { S[key] = el.value * scale; $(id + 'v').textContent = fmt(S[key]); }; el.oninput = () => { upd(); if (key === 'dist') S.flightStart = performance.now(); }; upd(); };
+bind('dist', 'dist', (v) => v + ' m'); bind('cyaw', 'yaw', (v) => v + '°'); bind('cpitch', 'pitch', (v) => v + '°'); bind('speed', 'speed', (v) => v.toFixed(1) + '×', 0.01);
+$('mono').onchange = (e) => (S.mono = e.target.checked); $('loop').onchange = (e) => (S.loop = e.target.checked);
+$('replay').onclick = () => (S.flightStart = performance.now());
+let drag = null;
+stage.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, yaw: S.yaw, pitch: S.pitch }; stage.setPointerCapture(e.pointerId); stage.style.cursor = 'grabbing'; });
+stage.addEventListener('pointermove', (e) => { if (!drag) return; S.yaw = Math.max(-70, Math.min(70, drag.yaw + (e.clientX - drag.x) * 0.2)); S.pitch = Math.max(4, Math.min(45, drag.pitch - (e.clientY - drag.y) * 0.15)); $('cyaw').value = S.yaw; $('cyawv').textContent = Math.round(S.yaw) + '°'; $('cpitch').value = S.pitch; $('cpitchv').textContent = Math.round(S.pitch) + '°'; });
+stage.addEventListener('pointerup', () => { drag = null; stage.style.cursor = 'grab'; });
+renderKinds();
+S.flightStart = performance.now();
+{ const q = new URLSearchParams(location.hash.slice(1));
+  if (q.get('kind')) { S.kind = q.get('kind'); renderKinds(); }
+  if (q.get('dist')) { $('dist').value = q.get('dist'); $('dist').oninput(); }
+  if (q.get('at')) { S.flightStart = performance.now() - Number(q.get('at')) * 1000; S.loop = false; $('loop').checked = false; } }
+window.__nav = { S, project, buildArrow, effectiveKind, centerline };
+let last = 0;
+function frame(ts) {
+  if (ts - last > 28) { last = ts; const t = ts / 1000; const arrow = draw(t); drawCat(arrow, t); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
