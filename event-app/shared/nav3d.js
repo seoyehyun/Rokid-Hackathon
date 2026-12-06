@@ -210,9 +210,9 @@ export function along(path, s) {
 // side it left to a small top corner (top-left for left turns/U-turns, else top-right) -> float
 // there -> fly again. When the guidance is "arrived" it never flies: it stands on the ring.
 export const HOV = 1.2,
-  FLY = 6,
+  FLY = 9,
   OFF = 1,
-  RET = 4.5,
+  RET = 6,
   IDLE = 6,
   CYC = HOV + FLY + OFF + RET + IDLE;
 const ease = (x) => {
@@ -257,7 +257,7 @@ export function catPose(arrow, el, { W, H, camera, loop = true }) {
     p = cyc === 0 ? s0 : mixS(rest(), s0, ease(local / HOV));
   } else if (local < HOV + FLY) {
     const u = (local - HOV) / FLY,
-      a = along(path, Math.pow(u, 1.45) * (total + 60)),
+      a = along(path, Math.pow(u, 1.3) * (total + 60)),
       join = ease(u * 4);
     p = camera.project([
       S0[0] + (a.x - S0[0]) * join,
