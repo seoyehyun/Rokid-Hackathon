@@ -33,7 +33,7 @@ export default {
  },
  home(){if(configuration.rainRehearsal){this.rainWatch.stop();if(this.rehearsalTimer!=null)clearTimeout(this.rehearsalTimer);this.rehearsalTimer=setTimeout(()=>this.rainWatch.start(),6000);}this.live.home();this.setData({focus:0});},
  weather(){this.setData({focus:1});void this.live.weather();},
- navigate(){this.setData({focus:2});void this.live.navigate();},
+ navigate(){this.setData({focus:2});this.live.stop();wx.navigateTo({url:'/pages/navigation/index',fail:()=>this.setData({error:true,message:'Cannot open navigation.'})});},
  togglePair(){this.setData({showPair:!this.data.showPair});},
  async talk(){
   if(this.voice){await this.endVoice();return;}
@@ -56,7 +56,8 @@ export default {
  },
  async endVoice(){this.voiceSessionId=null;if(this.rainVoiceTimer!=null)clearTimeout(this.rainVoiceTimer);this.captionController?.abort();if(this.captionRetry!=null)clearTimeout(this.captionRetry);const voice=this.voice;this.voice=null;if(voice){voice.removeEventListener('statechange',this.voiceUpdate);try{await voice.stop();}catch{}}if(!this.dead)this.setData({voiceStatus:'',caption:''});},
  onVoiceWakeup(event){event.preventDefault();this.wakeUntil=Date.now()+8000;this.setData({caption:"I'm listening."});if(!this.voice)void this.talk();},
- activate(){[()=>this.home(),()=>this.weather(),()=>this.navigate(),()=>this.talk()][this.data.focus]();},
+ object(){this.live.stop();wx.navigateTo({url:'/pages/object/index',fail:()=>this.setData({error:true,message:'Cannot open object guide.'})});},
+ activate(){[()=>this.home(),()=>this.weather(),()=>this.navigate(),()=>this.object()][this.data.focus]();},
  onKeyUp(e){if(e.code==='ArrowDown'||e.code==='ArrowRight'){e.preventDefault();this.setData({focus:(this.data.focus+1)%4});}else if(e.code==='ArrowUp'||e.code==='ArrowLeft'){e.preventDefault();this.setData({focus:(this.data.focus+3)%4});}else if(e.code==='Enter'){e.preventDefault();this.activate();}},
  onShow(){this.hidden=false;if(this.live)this.home();if(this.paired&&!configuration.rainRehearsal)this.rainWatch?.start();},
  onHide(){this.hidden=true;void this.endVoice();this.live?.stop();this.rainWatch?.stop();if(this.rehearsalTimer!=null)clearTimeout(this.rehearsalTimer);if(this.rainNoticeTimer!=null)clearTimeout(this.rainNoticeTimer);this.rainScene=null;this.setData({rainNotice:''});},
@@ -72,7 +73,7 @@ export default {
    <view ink:if="{{showPair && pairCode}}" class="pair-card" catchtap="togglePair"><text class="eyebrow">CONNECT YOUR COMPANION</text><text class="pair-code">{{pairCode}}</text><text class="detail">Enter this code in the companion app.</text></view>
   </view>
   <view class="dialogue"><text class="speaker">{{name}}</text><text class="sentence">{{rainNotice || caption || (mode==='home'?"What can I help you with?":message)}}</text></view>
-  <view class="dock"><text class="action {{focus===0?'selected':''}}" catchtap="home">Home</text><text class="action {{focus===1?'selected':''}}" catchtap="weather">Weather</text><text class="action {{focus===2?'selected':''}}" catchtap="navigate">Walk</text><text class="action {{focus===3?'selected':''}}" catchtap="talk">{{voiceStatus==='Listening'?'End voice':'Talk'}}</text></view>
+  <view class="dock"><text class="action {{focus===0?'selected':''}}" catchtap="home">Home</text><text class="action {{focus===1?'selected':''}}" catchtap="weather">Weather</text><text class="action {{focus===2?'selected':''}}" catchtap="navigate">Walk</text><text class="action {{focus===3?'selected':''}}" catchtap="object">Object</text></view>
  </view>
 </page>
 <style>

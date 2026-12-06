@@ -22,5 +22,7 @@ for (const name of [
   'rain-watch.js',
   'weather-voice.js',
   'behavior.js',
+  'nav3d.js',
+  'voice-place.js',
 ])
   await copyFile(new URL('../shared/' + name, import.meta.url), new URL(name, sharedTarget));

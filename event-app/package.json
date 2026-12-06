@@ -34,6 +34,7 @@
     "check": "npm run test && npm run typecheck && npm run format:check",
     "prepack": "node scripts/build-rtm.js",
     "example:pack": "node scripts/pack-agent.js",
+    "nav:preview": "node scripts/build-nav-preview.js",
     "familiar:test-server": "node examples/server/familiar-test.js",
     "test:familiar": "node --test tests/familiar.test.js",
     "simulator:build": "esbuild web/voice-simulator.js --bundle --format=esm --outfile=web/voice-simulator.bundle.js"

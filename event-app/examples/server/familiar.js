@@ -277,9 +277,9 @@ export function createFamiliarHandler(store, { root, mode = 'LIVE' } = {}) {
       else if (p === '/api/device/profile' && req.method === 'GET') result = store.device(token);
       else if (p === '/api/encounters' && req.method === 'POST')
         result = store.encounter(token, body.action, body.code);
-      else if (['/api/weather', '/api/route'].includes(p) && req.method === 'POST') {
+      else if (['/api/weather', '/api/route', '/api/search'].includes(p) && req.method === 'POST') {
         if (!store.owner(token)) fail(401, 'Pair your glasses first.');
-        result = await travel[p === '/api/weather' ? 'weather' : 'route'](body);
+        result = await travel[p.slice(5)](body);
       } else fail(404, 'Not found');
       send(200, result);
     } catch (e) {
