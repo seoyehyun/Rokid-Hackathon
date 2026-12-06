@@ -4,7 +4,7 @@ const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 function encodePhoto(bytes) {
   const parts = [];
   for (let i = 0; i < bytes.length; i += 3072) {
-    parts.push(window.btoa(String.fromCharCode(...bytes.subarray(i, i + 3072))));
+    parts.push(btoa(String.fromCharCode(...bytes.subarray(i, i + 3072))));
   }
   return parts.join('');
 }
@@ -33,7 +33,7 @@ export async function captureInkPhoto(wx, signal) {
   if (signal.aborted) throw new Error('Photo cancelled.');
   const camera = wx.media?.createCameraContext?.();
   if (!camera?.takePhoto) throw new Error('Rokid camera unavailable.');
-  const photo = await camera.takePhoto({ quality: 'high', enableSystemPreview: false });
+  const photo = await camera.takePhoto({ quality: 'high', mode: 'default', enableSystemPreview: true });
   if (signal.aborted) throw new Error('Photo cancelled.');
   const data = photo?.data;
   const bytes = ArrayBuffer.isView(data)

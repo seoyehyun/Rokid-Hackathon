@@ -627,7 +627,7 @@
     </view>
 
     <view class="body {{(!cameraOpen && captionPage && (canControl || reviewAfterCall)) ? 'caption-body' : ''}}">
-      <camera ink:if="{{cameraOpen}}" class="camera-preview"></camera>
+      <view ink:if="{{cameraOpen}}" class="camera-preview"></view>
       <view ink:elif="{{(canControl || reviewAfterCall) && captionPage}}" class="reader">
         <text ink:for="{{captionLines}}" class="caption-line">{{item}}</text>
       </view>
@@ -698,6 +698,12 @@
   </view>
 </page>
 <style>
+  :root {
+    --color-background: #000000;
+    --color-text-primary: rgba(64, 255, 94, 0.72);
+    --color-text-secondary: rgba(64, 255, 94, 0.48);
+    --color-text-tertiary: rgba(64, 255, 94, 0.24);
+  }
   .screen {
     width: 100%;
     height: 100vh;
@@ -709,10 +715,10 @@
     color: var(--color-text-primary);
     --tower-tint: var(--color-text-primary);
   }
-  .tone-blue { --tower-tint: #408aff; }
-  .tone-green { --tower-tint: #38d5a0; }
-  .tone-purple { --tower-tint: #aa7cff; }
-  .tone-orange { --tower-tint: #ffae64; }
+  .tone-blue { --tower-tint: rgba(64, 255, 94, 0.48); }
+  .tone-green { --tower-tint: rgba(64, 255, 94, 0.72); }
+  .tone-purple { --tower-tint: rgba(64, 255, 94, 0.9); }
+  .tone-orange { --tower-tint: rgba(64, 255, 94, 0.6); }
   .home-heading, .header, .agent-state, .controls, .page-info, .action-strip {
     flex-direction: row;
     align-items: center;
