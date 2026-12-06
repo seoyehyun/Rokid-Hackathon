@@ -104,46 +104,48 @@ function centerline(kind, d0) {
 }
 function buildArrow(kind, d0) {
   if (kind === 'arrived') return buildRing(d0);
-  const cl = centerline(kind, d0), w = 0.55, hw = 1.5, headLen = 2.3, th = 0.4;
+  // Flat slab: one shaft ribbon + one triangular head. Few, large polygons; solid fills only.
+  const cl = centerline(kind, d0), w = 0.5, hw = 1.3, headLen = 1.9, th = 0.2;
   const tang = (i) => {
     const a = cl[Math.max(0, i - 1)], b = cl[Math.min(cl.length - 1, i + 1)];
     const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l];
   };
-  // end of shaft = where the head begins (headLen back from the end)
   let cut = cl.length - 1, acc = 0;
   while (cut > 1 && acc < headLen) { const a = cl[cut], b = cl[cut - 1]; acc += Math.hypot(a[0] - b[0], a[1] - b[1]); cut--; }
-  const side = [], faces = [];
+  const side = [];
   for (let i = 0; i <= cut; i++) { const t = tang(i), n = [-t[1], t[0]]; side.push([[cl[i][0] + n[0] * w, cl[i][1] + n[1] * w], [cl[i][0] - n[0] * w, cl[i][1] - n[1] * w]]); }
-  const V = (p, y) => [p[0], y, p[1]];
-  for (let i = 0; i < cut; i++) {
-    const [a1, a2] = side[i], [b1, b2] = side[i + 1];
-    faces.push([V(a1, th), V(b1, th), V(b2, th)], [V(a1, th), V(b2, th), V(a2, th)]);            // top
-    faces.push([V(a1, 0), V(b1, 0), V(b1, th)], [V(a1, 0), V(b1, th), V(a1, th)]);              // side
-    faces.push([V(a2, 0), V(a2, th), V(b2, th)], [V(a2, 0), V(b2, th), V(b2, 0)]);              // side
-  }
-  // head: triangular prism
   const t = tang(cut), n = [-t[1], t[0]], base = cl[cut], tip = cl[cl.length - 1];
   const hl = [base[0] + n[0] * hw, base[1] + n[1] * hw], hr = [base[0] - n[0] * hw, base[1] - n[1] * hw];
   const tipP = [tip[0] + t[0] * 0.2, tip[1] + t[1] * 0.2];
+  const V = (p, y) => [p[0], y, p[1]];
+  const tops = [], walls = [];
+  for (let i = 0; i < cut; i++) {
+    const [a1, a2] = side[i], [b1, b2] = side[i + 1];
+    tops.push([V(a1, th), V(b1, th), V(b2, th)], [V(a1, th), V(b2, th), V(a2, th)]);
+  }
   const sl = side[cut];
-  faces.push([V(hl, th), V(hr, th), V(tipP, th)]);                           // top
-  faces.push([V(sl[0], th), V(hl, th), V(sl[1], th)], [V(sl[1], th), V(hl, th), V(hr, th)]); // shoulders
-  faces.push([V(hl, 0), V(tipP, 0), V(hl, th)], [V(hl, th), V(tipP, 0), V(tipP, th)]);
-  faces.push([V(hr, 0), V(hr, th), V(tipP, 0)], [V(hr, th), V(tipP, th), V(tipP, 0)]);
-  faces.push([V(hl, 0), V(hl, th), V(hr, th)], [V(hl, 0), V(hr, th), V(hr, 0)]);
-  return { faces, path: cl, kind };
+  tops.push([V(sl[0], th), V(hl, th), V(sl[1], th)], [V(sl[1], th), V(hl, th), V(hr, th)], [V(hl, th), V(tipP, th), V(hr, th)]);
+  // outline loop, extruded into walls
+  const loop = [];
+  for (let i = 0; i <= cut; i++) loop.push(side[i][0]);
+  loop.push(hl, tipP, hr);
+  for (let i = cut; i >= 0; i--) loop.push(side[i][1]);
+  for (let i = 0; i < loop.length; i++) {
+    const a = loop[i], b = loop[(i + 1) % loop.length];
+    walls.push([V(a, 0), V(b, 0), V(b, th)], [V(a, 0), V(b, th), V(a, th)]);
+  }
+  return { tops, walls, path: cl, kind };
 }
-function buildRing(d0) {  // arrival marker: low-poly ring + pin
-  const faces = [], n = 24, r0 = 1.0, r1 = 1.6, th = 0.25, cz = d0 + 3;
+function buildRing(d0) {  // arrival marker: flat ring
+  const tops = [], walls = [], n = 20, r0 = 1.0, r1 = 1.6, th = 0.2, cz = d0 + 3;
   const P = (r, a, y) => [r * Math.cos(a), y, cz + r * Math.sin(a)];
   for (let i = 0; i < n; i++) {
     const a = i / n * Math.PI * 2, b = (i + 1) / n * Math.PI * 2;
-    faces.push([P(r0, a, th), P(r1, a, th), P(r1, b, th)], [P(r0, a, th), P(r1, b, th), P(r0, b, th)]);
-    faces.push([P(r1, a, 0), P(r1, b, 0), P(r1, b, th)], [P(r1, a, 0), P(r1, b, th), P(r1, a, th)]);
-    faces.push([P(r0, a, 0), P(r0, a, th), P(r0, b, th)], [P(r0, a, 0), P(r0, b, th), P(r0, b, 0)]);
+    tops.push([P(r0, a, th), P(r1, a, th), P(r1, b, th)], [P(r0, a, th), P(r1, b, th), P(r0, b, th)]);
+    walls.push([P(r1, a, 0), P(r1, b, 0), P(r1, b, th)], [P(r1, a, 0), P(r1, b, th), P(r1, a, th)]);
+    walls.push([P(r0, a, 0), P(r0, a, th), P(r0, b, th)], [P(r0, a, 0), P(r0, b, th), P(r0, b, 0)]);
   }
-  const path = [[0, d0], [0, cz]];
-  return { faces, path, kind: 'arrived' };
+  return { tops, walls, path: [[0, d0], [0, cz]], kind: 'arrived' };
 }
 
 // ---------- drawing ----------
@@ -170,29 +172,25 @@ function drawRoad(t) {
   // horizon
   ctx.strokeStyle = col(.18, m); ctx.beginPath(); ctx.moveTo(0, H * HORIZON); ctx.lineTo(W, H * HORIZON); ctx.stroke();
 }
-const LIGHT = (() => { const v = [-0.4, 0.85, -0.35], l = Math.hypot(...v); return v.map((x) => x / l); })();
 function drawArrow(arrow, t) {
-  const m = S.mono, ctx = bctx, bob = 0.06 * Math.sin(t * 2.4), lift = 0.04 + bob;
-  const tris = [];
-  for (const f of arrow.faces) {
-    const q = f.map((p) => project([p[0], p[1] + lift, p[2]]));
-    if (q.some((v) => !v)) continue;
-    const a = f[0], b = f[1], c = f[2];
-    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    const nl = Math.hypot(...n) || 1; n = n.map((x) => x / nl);
-    const lit = Math.abs(n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
-    tris.push({ q, lit, z: (q[0].z + q[1].z + q[2].z) / 3 });
-  }
-  tris.sort((p, r) => r.z - p.z);
-  // ground shadow
-  for (const T of tris) {
-    ctx.beginPath(); ctx.moveTo(T.q[0].x, T.q[0].y); ctx.lineTo(T.q[1].x, T.q[1].y); ctx.lineTo(T.q[2].x, T.q[2].y); ctx.closePath();
-    const v = 0.18 + 0.62 * T.lit;
-    ctx.fillStyle = m ? `rgba(64,255,94,${v})` : `hsl(190 70% ${20 + 50 * T.lit}%)`;
-    ctx.fill();
-    ctx.strokeStyle = m ? 'rgba(160,255,175,.55)' : 'rgba(200,245,255,.5)'; ctx.lineWidth = 1; ctx.stroke();
-  }
+  const m = S.mono, ctx = bctx, lift = 0.04 + 0.05 * Math.sin(t * 2.4);
+  const top = m ? '#3ae958' : '#6fd6ff', wall = m ? '#17802b' : '#2a7fa6';
+  const group = (list, fill, sort) => {
+    const tris = [];
+    for (const f of list) {
+      const q = f.map((p) => project([p[0], p[1] + lift, p[2]]));
+      if (q.some((v) => !v)) continue;
+      tris.push({ q, z: (q[0].z + q[1].z + q[2].z) / 3 });
+    }
+    if (sort) tris.sort((p, r) => r.z - p.z);
+    ctx.fillStyle = fill; ctx.strokeStyle = fill; ctx.lineWidth = 1.2; ctx.lineJoin = 'round';
+    for (const T of tris) {   // stroke == fill colour: closes anti-aliasing seams, never a visible outline
+      ctx.beginPath(); ctx.moveTo(T.q[0].x, T.q[0].y); ctx.lineTo(T.q[1].x, T.q[1].y); ctx.lineTo(T.q[2].x, T.q[2].y); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+  };
+  group(arrow.walls, wall, true);   // side walls first (far to near), then the flat top
+  group(arrow.tops, top, false);
 }
 function drawHud(eff) {
   const ctx = bctx, m = S.mono, c = col(1, m), c72 = col(.72, m), c48 = col(.48, m);
@@ -231,36 +229,50 @@ function along(path, s) {
   const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1;
   return { x: a[0] + tx * k, z: a[1] + tz * k, tx: tx / tl, tz: tz / tl };
 }
-const FLIGHT = 7.5; // seconds
+// Cycle: hover near the viewer -> fly out along the arrow and leave the screen -> come back from the same
+// side to a near corner -> float there for a while -> fly again.
+const HOV = 1.0, FLY = 3.2, OFF = 0.8, RET = 3.0, IDLE = 6.0, CYC = HOV + FLY + OFF + RET + IDLE;
+const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+const lerp3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 function drawCat(arrow, t) {
   fctx.clearRect(0, 0, W, H);
   const el = (performance.now() - S.flightStart) / 1000 * S.speed;
-  window.__cat = { el: Math.round(el * 100) / 100 };
-  if (el < 0 || el > FLIGHT) { if (el > FLIGHT + 1.2 && S.loop) S.flightStart = performance.now(); return; }
-  const u = el / FLIGHT;
-  // 0..0.18: hover near the camera facing us; then fly along the arrow, accelerating, ending far on the horizon.
-  const ease = (x) => x * x * (3 - 2 * x);
-  const hover = Math.min(1, el / 1.3);
-  const flyU = Math.max(0, (el - 1.3) / (FLIGHT - 1.3));
-  const total = arrow.path.reduce((s, p, i) => i ? s + Math.hypot(p[0] - arrow.path[i - 1][0], p[1] - arrow.path[i - 1][1]) : s, 0);
-  const s = Math.pow(flyU, 1.7) * (total + 90);
-  const pos = along(arrow.path, s);
-  // Start hovering close to the viewer just before the arrow, then glide onto the arrow's path.
-  const sx = -0.9, sz = arrow.path[0][1] - 0.4, join = ease(Math.min(1, flyU * 4));
-  const px = flyU > 0 ? sx + (pos.x - sx) * join : sx * ease(hover);
-  const pz = flyU > 0 ? sz + (pos.z - sz) * join : sz;
-  const y = 1.05 + 0.1 * Math.sin(el * 5.2) + 0.35 * Math.min(1, flyU * 2);
-  const p = project([px, y, pz]);
-  window.__cat = { el, px, y, pz, p };
+  if (el < 0) return;
+  let cyc = Math.floor(el / CYC), local = el - cyc * CYC;
+  if (!S.loop && cyc >= 1) { cyc = 1; local = HOV + FLY + OFF + RET + 0.5 + (el % 1); }   // parked in the corner
+  const path = arrow.path, d0 = path[0][1];
+  const total = path.reduce((s2, p, i) => (i ? s2 + Math.hypot(p[0] - path[i - 1][0], p[1] - path[i - 1][1]) : s2), 0);
+  const far = along(path, total + 60);                       // where it leaves the screen (arrow direction)
+  const exitSide = far.x < -10 ? -1 : far.x > 10 ? 1 : 0;
+  const S0 = [-0.9, 1.05, d0 - 0.4];                          // hover spot, just before the arrow
+  const C = [(exitSide || 1) * 1.7, 0.85, 3.4];               // near corner, on the side it left from
+  const FAR = [far.x, 1.4, far.z];
+  let pos, yaw = 0, state = 'idle', alpha = 1;
+  const bob = 0.1 * Math.sin(el * 3.1);
+  if (local < HOV) {
+    const k = ease(local / HOV);
+    pos = cyc === 0 ? S0 : lerp3(C, S0, k);
+    state = 'wave';
+  } else if (local < HOV + FLY) {
+    const u = (local - HOV) / FLY, s = Math.pow(u, 1.7) * (total + 60), a = along(path, s);
+    const join = ease(u * 4), turn = ease(u * 3);
+    pos = [S0[0] + (a.x - S0[0]) * join, S0[1] + 0.35 * Math.min(1, u * 2), S0[2] + (a.z - S0[2]) * join];
+    yaw = (Math.PI + 0.5 * a.tx) * turn; state = 'running';
+  } else if (local < HOV + FLY + OFF) {
+    return;                                                   // off screen
+  } else if (local < HOV + FLY + OFF + RET) {
+    const u = (local - HOV - FLY - OFF) / RET, k = 1 - Math.pow(1 - u, 2.2);
+    pos = lerp3(FAR, C, k);
+    yaw = Math.PI * (1 - ease((u - 0.45) / 0.55)); state = 'running';   // turns to face us on arrival
+  } else {
+    pos = C; state = 'idle'; yaw = 0.35 * Math.sin(el * 0.9);
+  }
+  const p = project([pos[0], pos[1] + (local >= HOV + FLY + OFF + RET || local < HOV ? bob : 0), pos[2]]);
+  window.__cat = { el, local, pos, p };
   if (!p) return;
-  const g = project([px, 0, pz]);
   const wpx = Math.max(6, F * 1.7 / p.z), hpx = wpx * 270 / 360;
-  const alpha = Math.min(1, el / 0.5) * (1 - Math.max(0, (u - 0.88) / 0.12));
-  fctx.globalAlpha = Math.max(0, alpha);
-  if (g) { fctx.fillStyle = S.mono ? 'rgba(64,255,94,.16)' : 'rgba(0,0,0,.35)'; fctx.beginPath(); fctx.ellipse(g.x, g.y, wpx * 0.34, wpx * 0.08, 0, 0, 7); fctx.fill(); }
-  const turn = ease(Math.min(1, flyU * 3));            // face us while hovering, then turn to fly away
-  const yaw = (Math.PI + 0.5 * pos.tx) * turn;
-  drawPet(tctx, defaultPet, { width: 360, height: 270, time: t, state: flyU > 0 ? 'running' : 'wave', yaw, green: S.mono, outline: false });
+  fctx.globalAlpha = alpha;
+  drawPet(tctx, defaultPet, { width: 360, height: 270, time: t, state, yaw, green: S.mono, outline: false });
   fctx.drawImage(tile, p.x - wpx / 2, p.y - hpx / 2, wpx, hpx);
   fctx.globalAlpha = 1;
 }
