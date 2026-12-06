@@ -43,6 +43,7 @@
       speakerMuted: false,
       clock: '00:00',
       orbColor: 'default',
+      objectHint: configuration.localTools ? 'Start, then ask: What is this?' : 'Off: set localTools to true',
       focusStyle: '', focusLabel: '', focusPoly: false, focusW: 480, focusH: 352, labelStyle: '', petPos: '',
       pressed: '',
       captionSpeaker: '',
@@ -780,8 +781,8 @@
     <text ink:if="{{focusStyle && !cameraOpen}}" class="focus-label" style="{{labelStyle}}">{{focusLabel}}</text>
     <view ink:if="{{!active && !reviewAfterCall}}" class="home-heading">
       <view class="home-title">
-        <text class="name">{{petName}}</text>
-        <text class="state">{{visitorName ? visitorName + ' is visiting' : title}}</text>
+        <text class="name">Object guide</text>
+        <text class="state">{{objectHint}}</text>
       </view>
       <text class="version">FAMILIAR</text>
     </view>
