@@ -57,3 +57,6 @@ Repeated alerts for the same forecast hour are suppressed, with a minimum one-ho
 Validation: 155 tests passed, typecheck and AIX packaging passed. Studio 1.0.11 was paired and automatically displayed `Rain watch on · no rain alert` without pressing Weather, using live weather at a public simulated Seoul position. Rain detection/deduplication/cancellation were verified with injected test forecasts; no actual imminent rain existed at that test position, and physical glasses remain unverified. The existing rain choreography is shared with the preview and native app.
 
 Development: `shared/rain-watch.js` owns polling and eligibility, `shared/travel.js` supplies upcoming rain metadata, and `pages/home/index.ink` owns the temporary rain scene. Keep forecasts real in the live service; use injected providers in tests for rainy conditions.
+
+
+Repository layout update: upstream commit 92aa20d made the FAMILIAR UI the root AIUI app. This change preserves that structure and synchronizes the root home, shared companion modules and widget labels with the tested event-app implementation. Root configuration remains the upstream placeholder and must be configured for source imports; the included AIX already points to the temporary test server. Backend/weather development still lives in event-app.
