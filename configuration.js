@@ -4,7 +4,7 @@ export default {
   // 'agora': English / Agora Cloud. 'shengwang': Chinese / 声网 Cloud.
   // UI only; configure the matching service in your backend.
   provider: 'agora',
-  backendURL: 'http://YOUR_BACKEND_HOST:8787',
+  backendURL: 'http://YOUR_LAN_SERVER_IP:8787',
   // Enable after the backend sets VOICE_TOOLS_PUBLIC_URL. Actions are defined in pages/call/tools.js.
   localTools: false,
   // Compare the same camera capture before and during a voice call.
@@ -16,6 +16,6 @@ export default {
   async authorization() {
     // Replace this with the same token as BACKEND_API_TOKEN in examples/server/.env.
     // For production, return a short-lived credential from your user login flow.
-    return 'Bearer YOUR_BACKEND_TOKEN';
+    return 'Bearer REPLACE_WITH_BACKEND_API_TOKEN';
   },
 };

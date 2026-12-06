@@ -1,167 +1,45 @@
 <script setup>
-  import wx from 'wx';
-  import { blend, CELL_H, FONT, moodFor, renderFrame, ROWS } from '../call/character.js';
-  import { clockText, depthScale, H, pickTarget, TILES, W } from './home-logic.js';
-
-  export default {
-    data: {
-      tiles: TILES,
-      focus: 3,
-      clock: '00:00',
-      online: true,
-      notice: '',
-    },
-    onLoad() {
-      this.unloaded = false;
-      this.pageHidden = false;
-      this.refreshClock();
-      this.clockTimer = setInterval(() => this.refreshClock(), 20000);
-      const online = typeof navigator !== 'undefined' ? navigator.onLine !== false : true;
-      this.setData({ online });
-    },
-    onReady() {
-      this.petStart = Date.now();
-      this.petMood = moodFor('idle');
-      this.pos = { x: 20, y: 150, z: 1 };
-      this.target = pickTarget();
-      this.nextPick = 4;
-      this.petTimer = setInterval(() => this.drawPet(), 90);
-    },
-    refreshClock() {
-      this.setData({ clock: clockText(new Date()) });
-    },
-    drawPet() {
-      if (this.unloaded || this.pageHidden) return;
-      const ctx = wx.createCanvasContext('pet');
-      if (!ctx) return;
-      const t = (Date.now() - this.petStart) / 1000;
-      if (t > this.nextPick) {
-        this.target = pickTarget();
-        this.nextPick = t + 4 + Math.random() * 4;
-      }
-      const k = 0.05; // ease toward the target
-      const p = this.pos;
-      p.x += (this.target.x - p.x) * k;
-      p.y += (this.target.y - p.y) * k;
-      p.z += (this.target.z - p.z) * k;
-      const s = depthScale(p.z + Math.sin(t * 0.8) * 0.15);
-      this.petMood = blend(this.petMood, moodFor('idle'), 0.15);
-      const rows = renderFrame(t, this.petMood, 0);
-      ctx.clearRect(0, 0, W, H);
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.scale(s, s);
-      ctx.font = FONT;
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#40ff5e';
-      ctx.globalAlpha = 0.45 + 0.55 * s; // distance fade
-      for (let r = 0; r < ROWS; r++) ctx.fillText(rows[r], 0, r * CELL_H);
-      ctx.restore();
-      ctx.flush();
-    },
-    onKeyUp(event) {
-      if (this.unloaded || this.pageHidden) return;
-      const n = this.data.tiles.length;
-      if (event.code === 'ArrowLeft' || event.code === 'ArrowUp') {
-        event.preventDefault();
-        this.setData({ focus: (this.data.focus + n - 1) % n, notice: '' });
-      } else if (event.code === 'ArrowRight' || event.code === 'ArrowDown') {
-        event.preventDefault();
-        this.setData({ focus: (this.data.focus + 1) % n, notice: '' });
-      } else if (event.code === 'Enter') {
-        event.preventDefault();
-        this.openTile(this.data.focus);
-      }
-    },
-    tapTile(event) {
-      const index = Number(event.currentTarget?.dataset?.index);
-      if (Number.isInteger(index)) {
-        this.setData({ focus: index });
-        this.openTile(index);
-      }
-    },
-    openTile(index) {
-      const tile = this.data.tiles[index];
-      if (!tile) return;
-      if (!tile.url) {
-        this.setData({ notice: `${tile.label} 준비 중` });
-        return;
-      }
-      wx.navigateTo({ url: tile.url });
-    },
-    onShow() {
-      this.pageHidden = false;
-    },
-    onHide() {
-      this.pageHidden = true;
-    },
-    onUnload() {
-      this.unloaded = true;
-      if (this.petTimer != null) clearInterval(this.petTimer);
-      if (this.clockTimer != null) clearInterval(this.clockTimer);
-      this.petTimer = null;
-      this.clockTimer = null;
-    },
-  };
+import wx from 'wx';
+import configuration from '../../configuration.js';
+import { defaultPet } from '../../lib/familiar/pet.js';
+import { drawPet } from '../../lib/familiar/renderer.js';
+import { sceneFrame, idleFrame } from '../../lib/familiar/scenes.js';
+import { createLiveHome } from '../../lib/familiar/live-home.js';
+import { createFamiliarClient } from '../call/familiar.js';
+export default {
+ data:{name:defaultPet.name,clock:'',title:'어디로 가볼까요?',message:'필요할 때, 냥꾸가 알려줄게요.',detail:'날씨 · 종합운동장역 도보 길안내',mode:'home',busy:false,error:false,arrow:'',focus:0,pairCode:'',sync:'연결 중',foreground:false,width:448,height:230},
+ onLoad(){
+  this.pet=defaultPet;this.hidden=false;
+  this.familiar=createFamiliarClient(configuration.backendURL,s=>{if(this.dead)return;this.pet=s.profile;this.setData({name:s.profile.name,pairCode:s.code,sync:s.status||''});});this.familiar.start();
+  this.live=createLiveHome({geo:navigator.geolocation,api:async(path,body,signal)=>{const auth=await this.familiar.authorization();const timeout=new AbortController();const cancel=()=>timeout.abort();signal?.addEventListener('abort',cancel,{once:true});const timer=setTimeout(cancel,18000);try{const r=await fetch(configuration.backendURL+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},body:JSON.stringify(body),signal:timeout.signal});const data=await r.json();if(!r.ok)throw Error(data.error||'서버에 연결할 수 없어요.');return data;}finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}},onUpdate:patch=>{if(this.dead||this.hidden)return;if('scene' in patch){this.scene=patch.scene;delete patch.scene;}this.setData(patch);}});
+  this.updateClock();this.clockTimer=setInterval(()=>this.updateClock(),10000);
+ },
+ onReady(){this.setData({width:Math.max(240,window.innerWidth-32),height:Math.max(160,window.innerHeight-100)});this.renderTimer=setInterval(()=>this.draw(),100);},
+ updateClock(){if(this.dead||this.hidden)return;const d=new Date(Date.now()+9*3600000);this.setData({clock:String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0')});},
+ draw(){if(this.dead||this.hidden)return;const ctx=wx.createCanvasContext('home-pet');if(!ctx)return;const event=this.scene?sceneFrame(this.scene.kind,(Date.now()-this.scene.start)/1000):null;const active=event&&!event.done;const frame=active?event:idleFrame(Date.now()/1000);const pet=active&&event.accessory?{...this.pet,appearance:{...this.pet.appearance,studio:{...this.pet.appearance.studio,acc:event.accessory}}}:this.pet;
+  if(this.data.foreground!==frame.foreground)this.setData({foreground:frame.foreground});
+  drawPet(ctx,pet,{width:this.data.width,height:this.data.height,time:Date.now()/1000,green:true,zoom:frame.zoom,shift:frame.shift,lift:frame.lift,yaw:frame.yaw,state:frame.state});ctx.flush();
+ },
+ home(){this.live.home();this.setData({focus:0});},
+ weather(){this.setData({focus:1});void this.live.weather();},
+ navigate(){this.setData({focus:2});void this.live.navigate();},
+ talk(){this.live.stop();wx.navigateTo({url:'/pages/call/index',fail:()=>this.setData({error:true,message:'대화 화면을 열 수 없어요.'})});},
+ activate(){[()=>this.home(),()=>this.weather(),()=>this.navigate(),()=>this.talk()][this.data.focus]();},
+ onKeyUp(e){if(e.code==='ArrowDown'||e.code==='ArrowRight'){e.preventDefault();this.setData({focus:(this.data.focus+1)%4});}else if(e.code==='ArrowUp'||e.code==='ArrowLeft'){e.preventDefault();this.setData({focus:(this.data.focus+3)%4});}else if(e.code==='Enter'){e.preventDefault();this.activate();}},
+ onShow(){this.hidden=false;if(this.live)this.home();},
+ onHide(){this.hidden=true;this.live?.stop();},
+ onUnload(){this.dead=true;clearInterval(this.renderTimer);clearInterval(this.clockTimer);this.familiar?.stop();this.live?.stop();}
+};
 </script>
-<page>
-  <view class="screen">
-    <canvas id="pet" class="pet" width="480" height="352"></canvas>
-    <view class="statusbar">
-      <text class="clock">{{clock}}</text>
-      <view class="status-right">
-        <text class="net">{{online ? 'ONLINE' : 'OFFLINE'}}</text>
-      </view>
-    </view>
-    <view class="tiles">
-      <view ink:for="{{tiles}}" class="tile {{index === focus ? 'tile-focus' : ''}}" data-index="{{index}}" bindtap="tapTile">
-        <image class="tile-icon" src="{{item.icon}}" mode="aspectFit"></image>
-        <text class="tile-label">{{item.label}}</text>
-      </view>
-    </view>
-    <text class="notice">{{notice}}</text>
-  </view>
-</page>
+<page><view class="screen"><view class="hud"><text>FAMILIAR</text><text>{{name}}와 함께</text></view><view class="content"><canvas id="home-pet" class="pet {{foreground?'front':'back'}}" width="{{width}}" height="{{height}}" style="width:{{width}}px;height:{{height}}px;"></canvas><view class="info"><text ink:if="{{mode === 'home'}}" class="clock">{{clock}}</text><text class="title">{{title}}</text><text ink:if="{{arrow}}" class="arrow">{{arrow}}</text><text class="message">{{message}}</text><text class="detail">{{detail}}</text><text ink:if="{{pairCode}}" class="pair">연결 코드 {{pairCode}}</text><text ink:elif="{{mode === 'home'}}" class="detail">{{sync}}</text></view></view><view class="dock"><view class="button {{focus===0?'selected':''}}" catchtap="home"><text>홈</text></view><view class="button {{focus===1?'selected':''}}" catchtap="weather"><text>{{busy && mode==='weather'?'확인 중':'날씨'}}</text></view><view class="button {{focus===2?'selected':''}}" catchtap="navigate"><text>{{busy && mode==='navigation'?'확인 중':'길안내'}}</text></view><view class="button {{focus===3?'selected':''}}" catchtap="talk"><text>대화</text></view></view></view></page>
 <style>
-  :root {
-    --color-background: #000000;
-    --color-text-primary: rgba(64, 255, 94, 0.72);
-    --color-text-secondary: rgba(64, 255, 94, 0.48);
-  }
-  .screen {
-    width: 100%;
-    height: 100vh;
-    box-sizing: border-box;
-    padding: 6px 16px;
-    flex-direction: column;
-    justify-content: space-between;
-    background-color: var(--color-background);
-    color: var(--color-text-primary);
-  }
-  .pet { position: absolute; left: 0; top: 0; width: 480px; height: 352px; }
-  .statusbar { width: 100%; flex-direction: row; align-items: center; justify-content: space-between; height: 22px; }
-  .clock { font-size: 18px; font-weight: 600; color: #40ff5e; }
-  .status-right { flex-direction: row; gap: 8px; }
-  .net { font-size: 11px; letter-spacing: 0.08em; color: var(--color-text-secondary); }
-  .tiles { width: 100%; flex-direction: row; gap: 10px; justify-content: center; }
-  .tile {
-    width: 100px;
-    height: 78px;
-    box-sizing: border-box;
-    border: 1px solid rgba(64, 255, 94, 0.24);
-    border-radius: 6px;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    --image-svg-tint: rgba(64, 255, 94, 0.72);
-  }
-  .tile-focus {
-    border: 2px solid #40ff5e;
-    background-color: rgba(64, 255, 94, 0.12);
-    --image-svg-tint: #40ff5e;
-  }
-  .tile-icon { width: 30px; height: 30px; }
-  .tile-label { font-size: 13px; color: var(--color-text-primary); }
-  .notice { width: 100%; height: 18px; font-size: 13px; color: var(--color-text-secondary); text-align: center; }
+.screen{width:100%;height:100vh;background-color:#000;color:#40ff5e;padding:12px 16px;display:flex;flex-direction:column;}
+.hud{display:flex;flex-direction:row;justify-content:space-between;width:100%;height:22px;font-size:12px;color:rgba(64,255,94,0.72);}
+.content{flex:1;position:relative;min-height:0;width:100%;justify-content:center;}
+.pet{position:absolute;left:0;top:0;}
+.info{width:60%;gap:7px;z-index:2;}
+.front{z-index:3;}.back{z-index:1;}
+.clock{font-size:35px;line-height:38px;}.title{font-size:18px;line-height:22px;}.message{font-size:15px;line-height:20px;}.detail{font-size:11px;line-height:15px;color:rgba(64,255,94,0.72);}.pair{font-size:15px;}.arrow{font-size:28px;line-height:30px;}
+.dock{width:100%;height:35px;border-top-width:1px;border-top-style:solid;border-top-color:rgba(64,255,94,0.24);display:flex;flex-direction:row;justify-content:space-between;padding-top:6px;}
+.button{padding:3px 12px;font-size:14px;color:rgba(64,255,94,0.72);border-radius:4px;border-width:1px;border-style:solid;border-color:transparent;}.selected{color:#40ff5e;border-color:rgba(64,255,94,0.72);}
 </style>

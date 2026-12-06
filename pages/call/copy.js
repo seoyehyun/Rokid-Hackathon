@@ -1,5 +1,5 @@
 const ENGLISH = {
-  name: '냥꾸',
+  name: 'FAMILIAR',
   cloud: 'Agora Cloud',
   phases: {
     idle: { title: 'Ready', hint: 'What’s on your mind?' },

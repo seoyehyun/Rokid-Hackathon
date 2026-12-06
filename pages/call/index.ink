@@ -8,7 +8,10 @@
   import { changedFields, createCaptionReader, presentCall } from './presentation.js';
   import { blend, CELL_H, FONT, moodFor, renderFrame, ROWS } from './character.js';
 
-  const copy = getCallCopy(configuration.provider);
+  import { motion, drawPet as drawLowPoly } from '../../lib/familiar/renderer.js';
+  import { defaultPet } from '../../lib/familiar/pet.js';
+  import { createFamiliarClient } from './familiar.js';
+  const copy = { ...getCallCopy(configuration.provider), name: 'FAMILIAR' };
 
   // Give the mounted camera a short warm-up before asking the native context for one still.
   function waitForCamera(signal) {
@@ -29,6 +32,7 @@
     data: {
       ...presentCall({}, false, {}, configuration.provider),
       copy,
+      petName: defaultPet.name, visitorName: '', pairCode: '', syncStatus: 'Connecting profile…', petWidth: 448, petHeight: 190,
       photoFirstTrial: configuration.photoFirstTrial === true,
       inkCamera: configuration.cameraCapture === 'ink-camera' && !configuration.photoFirstTrial,
       cameraOpen: false,
@@ -56,6 +60,13 @@
     },
     onLoad() {
       this.unloaded = false;
+      this.petProfile = defaultPet;
+      this.familiar = createFamiliarClient(configuration.backendURL, (state) => {
+        if(this.unloaded) return;
+        this.petProfile = state.profile; this.visitor = state.visitor;
+        this.setData({petName:state.profile.name, visitorName:state.visitor?.name || '', pairCode:state.code, syncStatus:state.status || '', copy:{...copy,name:state.profile.name}});
+      });
+      this.familiar.start();
       this.readWindowInfo();
       this.nextStartAt = 0;
       this.nextControlAt = 0;
@@ -71,9 +82,10 @@
       this.backend = createHttpVoiceBackend({
         baseURL: configuration.backendURL,
         allowPrivateHttp: true,
-        authorization: configuration.authorization,
+        authorization: this.familiar.authorization,
       });
     },
+    previewRain() { window.open('widgets/notice/index?kind=rain', '_widget'); },
     onKeyUp(event) {
       if (this.unloaded || this.pageHidden) return;
       if (this.data.closing) {
@@ -214,7 +226,10 @@
       }
     },
     onReady() {
-      // Floating ASCII-art 3D character; redrawn at ~11 fps while the page is visible.
+      // Shared low-poly character with ASCII fallback; redrawn at ~11 fps while the page is visible.
+      const w = typeof window !== 'undefined' ? window.innerWidth : this.windowInfo?.windowWidth;
+      const h = typeof window !== 'undefined' ? window.innerHeight : this.windowInfo?.windowHeight;
+      this.setData({petWidth:Math.max(160,(w || 480)-32),petHeight:Math.max(100,Math.min(210,(h || 352)-142))});
       this.petStart = Date.now();
       this.petMood = moodFor('idle');
       this.petTimer = setInterval(() => this.drawPet(), 90);
@@ -224,15 +239,20 @@
       const ctx = wx.createCanvasContext('pet');
       if (!ctx) return;
       const t = (Date.now() - this.petStart) / 1000;
-      const phase = this.data.phase;
-      this.petMood = blend(this.petMood, moodFor(phase), 0.15);
-      const speech = phase === 'speaking' ? 0.35 + 0.65 * Math.abs(Math.sin(t * 13) * Math.sin(t * 5.3 + 1)) : 0;
-      const rows = renderFrame(t, this.petMood, speech);
-      ctx.clearRect(0, 0, 448, 216);
-      ctx.font = FONT;
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#40ff5e';
-      for (let r = 0; r < ROWS; r++) ctx.fillText(rows[r], 0, r * CELL_H);
+      const phase = this.visitor ? 'encounter' : this.data.phase === 'failed' ? 'error' : this.data.micMuted ? 'muted' : this.data.phase;
+      const width = this.data.petWidth, height = this.data.petHeight;
+      const dt=Math.min(1,(Date.now()-(this.petLast || Date.now()))/1000); this.petLast=Date.now();
+      this.pose=blend(this.pose,motion(phase,t,this.petSpeech || 0,this.petProfile?.behavior?.energy ?? .5),1-Math.exp(-dt*12));
+      try {
+        if(configuration.renderer === 'ascii') throw Error('ASCII selected');
+        drawLowPoly(ctx,this.petProfile,{width,height,time:t,state:phase,pose:this.pose,level:this.petSpeech || 0,green:true,x:this.visitor?width*.28:width*.5,scale:this.visitor?height/4.5:height/3.6});
+        if(this.visitor) drawLowPoly(ctx,this.visitor,{width,height,time:t,state:'encounter',green:true,x:width*.73,scale:height/4.5,clear:false});
+      } catch {
+        this.petMood = blend(this.petMood,moodFor(phase),.15);
+        const rows = renderFrame(t,this.petMood,this.petSpeech || 0);
+        ctx.clearRect(0,0,width,height); ctx.font=FONT;ctx.textBaseline='top';ctx.fillStyle='#40ff5e';
+        for(let r=0;r<ROWS;r++)ctx.fillText(rows[r],0,r*CELL_H);
+      }
       ctx.flush();
     },
     onShow() {
@@ -247,6 +267,7 @@
     },
     onUnload() {
       this.unloaded = true;
+      this.familiar?.stop();
       if (this.petTimer != null) clearInterval(this.petTimer);
       this.petTimer = null;
       void this.releaseForExit();
@@ -546,6 +567,7 @@
       const state = voice.getState();
       const audible = state.audio === 'running' && state.media === 'connected';
       const levels = audible ? voice.getAudioLevels() : { local: -60, remote: -60 };
+      this.petSpeech = audible && !state.speakerMuted ? Math.max(0,Math.min(1,(levels.remote+55)/40)) : 0;
       if (audible && !state.speakerMuted && levels.remote > -46)
         this.speakingUntil = Date.now() + 450;
       if (!audible || state.speakerMuted) this.speakingUntil = 0;
@@ -609,12 +631,13 @@
 <page>
   <view ink:if="{{closing}}" class="screen closing-screen"><text class="prompt">Closing…</text></view>
   <view ink:else class="screen tone-{{orbColor}}" bindtap="activateSelection">
-    <canvas id="pet" class="pet {{(readingCaptions || cameraOpen || captionPage) ? 'pet-hidden' : ''}}" width="448" height="216"></canvas>
+    <canvas id="pet" class="pet {{(readingCaptions || cameraOpen) ? 'pet-hidden' : ''}}" width="{{petWidth}}" height="{{petHeight}}" style="width: {{petWidth}}px; height: {{petHeight}}px;"></canvas>
     <view ink:if="{{!active && !reviewAfterCall}}" class="home-heading">
       <view class="home-title">
-        <text class="state">{{title}}</text>
+        <text class="name">{{petName}}</text>
+        <text class="state">{{visitorName ? visitorName + ' is visiting' : title}}</text>
       </view>
-      <text class="version">1.0.18</text>
+      <text class="version">FAMILIAR</text>
     </view>
     <view ink:else class="header">
       <text ink:if="{{!cameraOpen && active && photoStatus}}" class="state">{{photoStatus}}</text>
@@ -625,11 +648,13 @@
       </view>
     </view>
 
-    <view class="body {{(!cameraOpen && captionPage && (canControl || reviewAfterCall)) ? 'caption-body' : ''}}">
+    <view class="body {{readingCaptions ? 'caption-body' : ''}}">
       <view ink:if="{{cameraOpen}}" class="camera-preview"></view>
-      <view ink:elif="{{(canControl || reviewAfterCall) && captionPage}}" class="reader">
+      <view ink:elif="{{readingCaptions && captionPage}}" class="reader">
         <text ink:for="{{captionLines}}" class="caption-line">{{item}}</text>
       </view>
+      <view ink:elif="{{pairCode && !active}}" class="pairing"><text class="pair-code">Pair · {{pairCode}}</text><text class="state">Enter this code on your phone</text></view>
+      <view ink:elif="{{!active && phase !== 'failed' && !photoStatus}}" class="pairing"><text class="prompt">Your little companion.</text><text class="state">{{syncStatus}}</text></view>
       <text ink:elif="{{readingCaptions}}" class="prompt">Waiting for captions…</text>
       <text ink:elif="{{!active && photoStatus}}" class="prompt">{{photoStatus}}</text>
       <text ink:elif="{{canControl && captionStatus === 'Captions unavailable'}}" class="prompt">{{copy.transcriptFailed}}</text>
@@ -692,6 +717,7 @@
         <text class="cursor">&gt;</text>
         <text class="action-label">{{photoFirstTrial ? trialStartLabel : phase === 'failed' ? copy.retry : phase === 'stopped' ? copy.restart : copy.start}}</text>
       </view>
+      <view class="action" catchtap="previewRain"><text class="action-label">Rain demo</text></view>
       <text class="hint">Double-tap to exit</text>
     </view>
   </view>
@@ -707,7 +733,7 @@
     width: 100%;
     height: 100vh;
     box-sizing: border-box;
-    padding: 4px 16px;
+    padding: 10px 16px;
     gap: 3px;
     flex-direction: column;
     background-color: var(--color-background);
@@ -723,21 +749,24 @@
     align-items: center;
   }
   .home-heading, .header, .controls { width: 100%; flex-shrink: 0; }
-  .home-heading { gap: 10px; }
+  .home-heading { gap: 10px; height: 48px; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: rgba(64,255,94,0.24); }
   .home-title { flex: 1; }
   .home-tower, .status-tower { flex-shrink: 0; --image-svg-tint: var(--tower-tint); }
   .home-tower { width: 38px; height: 52px; }
   .status-tower { width: 16px; height: 22px; }
   .name { font-size: 24px; line-height: 28px; font-weight: 600; }
   .version, .hint, .state { font-size: 14px; color: var(--color-text-secondary); }
-  .version { align-self: flex-start; }
-  .header { height: 22px; justify-content: space-between; }
+  .version { align-self: flex-start; padding-top: 4px; font-size: 12px; color: rgba(64,255,94,0.72); }
+  .header { height: 48px; justify-content: space-between; }
   .speaker { font-size: 16px; font-weight: 600; }
   .agent-state { gap: 5px; }
   .body { width: 100%; flex: 1; min-height: 0; justify-content: flex-end; }
-  .pet { position: absolute; left: 16px; top: 34px; width: 448px; height: 216px; }
+  .pet { position: absolute; left: 16px; top: 59px; }
   .pet-hidden { display: none; }
+  .body { justify-content: flex-end; padding-bottom: 10px; }
   .caption-body { justify-content: flex-start; }
+  .pairing { width: 100%; gap: 2px; }
+  .pair-code { font-size: 22px; line-height: 26px; color: #40ff5e; }
   .reader { width: 100%; }
   .caption-line { width: 100%; font-size: 19px; line-height: 25px; }
   .prompt { width: 100%; font-size: 17px; line-height: 22px; }
@@ -750,7 +779,7 @@
   .exit-hint { flex: 1; text-align: right; }
   .closing-screen { justify-content: center; }
   .action {
-    position: relative; min-height: 26px; padding: 0 15px; border-radius: 13px;
+    position: relative; min-height: 26px; padding: 0 15px; border-radius: 4px;
     flex-direction: row; align-items: center; justify-content: center;
     border-width: 1px; border-style: solid; border-color: var(--color-text-secondary);
     background-color: transparent;
