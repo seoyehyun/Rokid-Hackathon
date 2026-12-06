@@ -18,3 +18,5 @@ examples/agent/lib/familiar/
 
 # Also ignore a local dependency-directory symlink.
 node_modules
+
+web/voice-simulator.bundle.js

@@ -19,7 +19,7 @@ export const sceneKinds = [
   'wave',
 ];
 export const sceneDuration = (kind) =>
-  kind === 'rain' ? 24 : ['left', 'right', 'forward'].includes(kind) ? 20 : 9;
+  kind === 'rain' ? 28 : ['left', 'right', 'forward'].includes(kind) ? 20 : 9;
 export function sceneFrame(kind, elapsed) {
   const t = Math.max(0, Number.isFinite(elapsed) ? elapsed : 0);
   const base = {
@@ -36,39 +36,36 @@ export function sceneFrame(kind, elapsed) {
   };
   if (t >= sceneDuration(kind)) return { ...base, visible: false, done: true };
   if (kind === 'rain') {
-    const approach = ease((t - 2) / 6),
-      retreat = ease((t - 16) / 5);
     return {
       ...base,
-      visible: t < 21,
-      done: false,
+      visible: t < 25,
       accessory: 'umbrella',
-      zoom: t < 16 ? mix(0.18, 1.12, (t - 2) / 6) : mix(1.12, 0.025, (t - 16) / 5),
-      shift: t < 16 ? mix(0.32, -0.1, (t - 2) / 6) : mix(-0.1, 0.48, (t - 16) / 5),
-      lift: t < 16 ? 0 : -0.12 * retreat,
-      yaw:
-        t < 2
-          ? mix(-0.4, 0, t / 2)
-          : t < 14
-            ? Math.sin(t * 0.5) * 0.035
-            : mix(0, Math.PI, (t - 14) / 2),
-      state: (t >= 2 && t < 8) || (t >= 16 && t < 21) ? 'walking' : 'listening',
-      foreground: t > 5 && t < 18,
-      message: t >= 8 && t < 16 ? 'Bring an umbrella!' : '',
+      umbrellaOpen: ease((t - 7) / 2.4),
+      umbrellaRaise: ease((t - 6) / 2.5),
+      zoom: t < 19 ? mix(0.22, 0.92, (t - 1) / 6) : mix(0.92, 0.025, (t - 19) / 6),
+      shift: t < 19 ? mix(0.28, 0.08, (t - 1) / 6) : mix(0.08, 0.4, (t - 19) / 6),
+      lift: 0,
+      yaw: t < 17 ? Math.sin(t * 0.45) * 0.025 : mix(0, Math.PI, (t - 17) / 2),
+      state: (t >= 1 && t < 7) || (t >= 19 && t < 25) ? 'walking' : 'listening',
+      foreground: t >= 5 && t < 21,
+      message: t >= 9.4 && t < 17 ? 'It might rain soon. Take an umbrella.' : '',
       phase:
-        t < 2
+        t < 1
           ? 'Noticing you'
-          : t < 8
-            ? 'Walking closer'
-            : t < 14
-              ? 'An umbrella for you'
-              : t < 16
-                ? 'Turning to leave'
-                : t < 21
-                  ? 'Walking away'
-                  : 'See you soon',
+          : t < 7
+            ? 'Carrying a folded umbrella'
+            : t < 9.4
+              ? 'Opening the umbrella'
+              : t < 17
+                ? 'It might rain soon'
+                : t < 19
+                  ? 'Turning to leave'
+                  : t < 25
+                    ? 'Walking away'
+                    : 'See you soon',
     };
   }
+
   const near = ease((t - 0.4) / 2),
     leave = ease((t - 5.2) / 3.3);
   if (['left', 'right', 'forward'].includes(kind)) {
@@ -89,11 +86,11 @@ export function sceneFrame(kind, elapsed) {
   if (kind === 'rain' || kind === 'sunny' || kind === 'greeting')
     return {
       ...base,
-      zoom: mix(0.14, 1.65, near) * (1 - 0.92 * leave),
+      zoom: mix(0.22, 0.92, near) * (1 - 0.92 * leave),
       shift: mix(0.35, -0.16, near) + 0.5 * leave,
       lift: -0.12 * leave,
       yaw: leave * Math.PI,
-      state: t < 2.5 || t > 5.2 ? 'running' : kind === 'greeting' ? 'wave' : 'listening',
+      state: t < 2.5 || t > 5.2 ? 'walking' : kind === 'greeting' ? 'wave' : 'listening',
       foreground: t > 1.3 && t < 6,
       accessory: kind === 'rain' ? 'umbrella' : undefined,
       message:

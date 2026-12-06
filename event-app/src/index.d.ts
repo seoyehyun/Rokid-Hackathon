@@ -187,6 +187,11 @@ export interface VoiceBackend {
     tools?: VoiceToolDefinition[];
     captionMode?: 'relay';
   }): Promise<VoiceReservation>;
+  speak?(options: {
+    sessionId: string;
+    text: string;
+    signal?: AbortSignal;
+  }): Promise<{ spoken: true }>;
   startAgent(options: { sessionId: string; signal: AbortSignal }): Promise<unknown>;
   /** Idempotent; must reconcile delayed starts as well as already running agents. */
   stopSession(options: { sessionId: string; signal: AbortSignal }): Promise<unknown>;

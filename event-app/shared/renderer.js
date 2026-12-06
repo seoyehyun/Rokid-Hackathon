@@ -117,6 +117,8 @@ export function drawPet(
     clear = true,
     outline = true,
     pose,
+    umbrellaOpen,
+    umbrellaRaise,
     zoom = 1,
     shift = 0,
     lift = 0,
@@ -127,7 +129,13 @@ export function drawPet(
   if (clear) ctx.clearRect(0, 0, width, height);
   if (p.appearance.studio) {
     const m = pose || motion(state, time, level, p.behavior?.energy ?? 0.5);
-    const parts = assemble(p.appearance.studio, { t: time, speech: m.mouth, state });
+    const parts = assemble(p.appearance.studio, {
+      t: time,
+      speech: m.mouth,
+      state,
+      umbrellaOpen,
+      umbrellaRaise,
+    });
     const tileWidth = Math.round(Math.abs(x - width / 2) < 1 ? width : width * 0.46);
     renderParts(ctx, parts, {
       W: tileWidth,

@@ -1,5 +1,9 @@
+<script def>
+{"target":"_blank"}
+</script>
 <script setup>
 import wx from 'wx';
+import { createWeatherTool } from '../../lib/familiar/weather-voice.js';
 import { createAgoraVoiceSession, createHttpVoiceBackend } from '../../lib/agora-aiui/voice.js';
 import configuration from '../../configuration.js';
 import { defaultPet } from '../../lib/familiar/pet.js';
@@ -16,7 +20,7 @@ export default {
   this.api=async(path,body,signal)=>{const auth=await this.familiar.authorization();const timeout=new AbortController();const cancel=()=>timeout.abort();signal?.addEventListener('abort',cancel,{once:true});const timer=setTimeout(cancel,18000);try{const r=await fetch(configuration.backendURL+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:auth},body:JSON.stringify(body),signal:timeout.signal});const data=await r.json();if(!r.ok)throw Error(data.error||'Cannot connect to the server.');return data;}finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}};
   this.rainWatch=createRainWatch({geo:configuration.rainRehearsal?{getCurrentPosition:ok=>ok({coords:{latitude:37.51234,longitude:127.059996,accuracy:5},timestamp:Date.now()})}:navigator.geolocation,api:configuration.rainRehearsal?async()=>({observedAt:Date.now(),rainExpectedAt:Date.now()+1800000,rainProbability:85,expectedRain:.8}):(...args)=>this.api(...args),storage:configuration.rainRehearsal?null:localStorage,
    onStatus:rainStatus=>{if(!this.dead&&!this.hidden)this.setData({rainStatus:configuration.rainRehearsal?'TEST FORECAST · not live weather':rainStatus});},
-   onAlert:alert=>{if(this.dead||this.hidden)return;this.rainScene={kind:'rain',start:Date.now()};this.setData({rainNotice:(configuration.rainRehearsal?'TEST · ':'')+alert.message});if(this.rainNoticeTimer!=null)clearTimeout(this.rainNoticeTimer);this.rainNoticeTimer=setTimeout(()=>{this.rainScene=null;if(!this.dead&&!this.hidden)this.setData({rainNotice:''});},sceneDuration('rain')*1000);}});
+   onAlert:alert=>{if(this.dead||this.hidden)return;this.rainScene={kind:'rain',start:Date.now()};if(this.rainVoiceTimer!=null)clearTimeout(this.rainVoiceTimer);this.rainVoiceTimer=setTimeout(()=>{if(this.hidden||this.dead)return;this.setData({rainNotice:alert.message});if(this.voiceSessionId)void this.voiceBackend.speak({sessionId:this.voiceSessionId,text:alert.message}).catch(()=>this.setData({voiceStatus:'Rain notice: voice unavailable'}));},9400);this.setData({rainNotice:''});if(this.rainNoticeTimer!=null)clearTimeout(this.rainNoticeTimer);this.rainNoticeTimer=setTimeout(()=>{this.rainScene=null;if(!this.dead&&!this.hidden)this.setData({rainNotice:''});},sceneDuration('rain')*1000);}});
   this.live=createLiveHome({geo:navigator.geolocation,api:(...args)=>this.api(...args),onUpdate:patch=>{if(this.dead||this.hidden)return;if('scene' in patch){this.scene=patch.scene;delete patch.scene;}this.setData(patch);}});
   this.updateClock();this.clockTimer=setInterval(()=>this.updateClock(),10000);
  },
@@ -24,7 +28,7 @@ export default {
  updateClock(){if(this.dead||this.hidden)return;const d=new Date(Date.now()+9*3600000);this.setData({clock:String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0')});},
  draw(){if(this.dead||this.hidden)return;const ctx=wx.createCanvasContext('home-pet');if(!ctx)return;const scene=this.rainScene||this.scene;const event=scene?sceneFrame(scene.kind,(Date.now()-scene.start)/1000):null;const active=event&&!event.done;if(this.rainScene&&event?.phase!==this.data.rainPhase)this.setData({rainPhase:event?.phase||''});if(active&&event.visible===false){ctx.clearRect(0,0,this.data.width,this.data.height);ctx.flush();return;}const frame=active?event:idleFrame(Date.now()/1000);const pet=active&&event.accessory?{...this.pet,appearance:{...this.pet.appearance,studio:{...this.pet.appearance.studio,acc:event.accessory}}}:this.pet;
   if(this.data.foreground!==frame.foreground)this.setData({foreground:frame.foreground});
-  drawPet(ctx,pet,{width:this.data.width,height:this.data.height,time:Date.now()/1000,green:true,outline:false,zoom:frame.zoom,shift:frame.shift,lift:frame.lift,yaw:frame.yaw,state:frame.state});ctx.flush();
+  drawPet(ctx,pet,{width:this.data.width,height:this.data.height,time:Date.now()/1000,green:true,outline:false,umbrellaOpen:frame.umbrellaOpen,umbrellaRaise:frame.umbrellaRaise,zoom:frame.zoom,shift:frame.shift,lift:frame.lift,yaw:frame.yaw,state:frame.state});ctx.flush();
  },
  home(){if(configuration.rainRehearsal){this.rainWatch.stop();if(this.rehearsalTimer!=null)clearTimeout(this.rehearsalTimer);this.rehearsalTimer=setTimeout(()=>this.rainWatch.start(),6000);}this.live.home();this.setData({focus:0});},
  weather(){this.setData({focus:1});void this.live.weather();},
@@ -35,12 +39,13 @@ export default {
   if(this.voiceStarting)return;
   this.voiceStarting=true;this.setData({voiceStatus:'Connecting…',caption:''});
   const backend=createHttpVoiceBackend({baseURL:configuration.backendURL,allowPrivateHttp:true,authorization:this.familiar.authorization});
+  this.voiceBackend=backend;
   let sessionId;
-  const voice=createAgoraVoiceSession({backend:{...backend,async createSession(options){const r=await backend.createSession({...options,captionMode:'relay'});if(r.captionMode==='relay')sessionId=r.id;return r;}},timeout:45000,microphoneMode:configuration.microphoneMode??'full-duplex'});
+  const voice=createAgoraVoiceSession({backend:{...backend,async createSession(options){const r=await backend.createSession({...options,captionMode:'relay'});if(r.captionMode==='relay')sessionId=r.id;return r;}},timeout:45000,microphoneMode:configuration.microphoneMode??'full-duplex',tools:[createWeatherTool({geo:navigator.geolocation,api:this.api,onWeather:weather=>{if(this.dead||this.hidden)return;this.scene={kind:weather.rainSoon?'rain':'sunny',start:Date.now()};this.setData({mode:'weather',title:Math.round(weather.temperature)+'°',message:weather.message,caption:'',busy:false});}})]});
   this.voice=voice;
   this.voiceUpdate=()=>{if(this.dead||this.hidden||this.voice!==voice)return;const state=voice.getState();this.setData({voiceStatus:state.error?'Voice unavailable':state.lifecycle==='running'?'Listening':state.lifecycle==='starting'?'Connecting…':'Tap Talk',...(state.error?{caption:state.error.message}:{})});};
   voice.addEventListener('statechange',this.voiceUpdate);
-  try{await voice.start();if(this.voice!==voice||this.dead||this.hidden)return;this.voiceUpdate();if(sessionId){this.captionController=new AbortController();void this.pollHomeCaptions(backend,sessionId,0,this.captionController.signal);}}catch{this.voiceUpdate();if(this.voice===voice){voice.removeEventListener('statechange',this.voiceUpdate);this.voice=null;}}finally{this.voiceStarting=false;}
+  try{await voice.start();if(this.voice!==voice||this.dead||this.hidden)return;this.voiceUpdate();this.voiceSessionId=sessionId;if(sessionId){this.captionController=new AbortController();void this.pollHomeCaptions(backend,sessionId,0,this.captionController.signal);}}catch{this.voiceUpdate();if(this.voice===voice){voice.removeEventListener('statechange',this.voiceUpdate);this.voice=null;}}finally{this.voiceStarting=false;}
  },
  async pollHomeCaptions(backend,sessionId,after,signal){
   if(signal.aborted)return;
@@ -48,7 +53,7 @@ export default {
   try{const frame=await backend.getCaptions({sessionId,after,signal});if(signal.aborted)return;after=frame.revision;const last=frame.messages.filter(m=>m.role==='assistant').pop();if(last)this.setData({caption:last.text.slice(-180)});}catch{if(signal.aborted)return;delay=1500;}
   this.captionRetry=setTimeout(()=>void this.pollHomeCaptions(backend,sessionId,after,signal),delay);
  },
- async endVoice(){this.captionController?.abort();if(this.captionRetry!=null)clearTimeout(this.captionRetry);const voice=this.voice;this.voice=null;if(voice){voice.removeEventListener('statechange',this.voiceUpdate);try{await voice.stop();}catch{}}if(!this.dead)this.setData({voiceStatus:'',caption:''});},
+ async endVoice(){this.voiceSessionId=null;if(this.rainVoiceTimer!=null)clearTimeout(this.rainVoiceTimer);this.captionController?.abort();if(this.captionRetry!=null)clearTimeout(this.captionRetry);const voice=this.voice;this.voice=null;if(voice){voice.removeEventListener('statechange',this.voiceUpdate);try{await voice.stop();}catch{}}if(!this.dead)this.setData({voiceStatus:'',caption:''});},
  onVoiceWakeup(event){event.preventDefault();if(!this.voice)void this.talk();},
  activate(){[()=>this.home(),()=>this.weather(),()=>this.navigate(),()=>this.talk()][this.data.focus]();},
  onKeyUp(e){if(e.code==='ArrowDown'||e.code==='ArrowRight'){e.preventDefault();this.setData({focus:(this.data.focus+1)%4});}else if(e.code==='ArrowUp'||e.code==='ArrowLeft'){e.preventDefault();this.setData({focus:(this.data.focus+3)%4});}else if(e.code==='Enter'){e.preventDefault();this.activate();}},

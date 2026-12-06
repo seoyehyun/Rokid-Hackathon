@@ -1,3 +1,6 @@
+<script def>
+{"target":"_blank"}
+</script>
 <script setup>
   import { createAgoraVoiceSession, createHttpVoiceBackend } from '../../lib/agora-aiui/voice.js';
   import { getCallCopy } from './copy.js';

@@ -239,6 +239,12 @@ export function createHttpVoiceBackend({
         },
       };
     },
+    async speak({ sessionId, text, signal }) {
+      const result = await request(path(sessionId, 'speak'), { signal, body: { text } });
+      if (result?.spoken !== true)
+        throw new AgoraVoiceError('BACKEND', 'The voice notice was not accepted.');
+      return result;
+    },
     async startAgent({ sessionId, signal }) {
       const result = await request(path(sessionId, 'start'), { signal });
       if (result?.agent !== 'running')

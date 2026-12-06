@@ -112,6 +112,13 @@ export function createAgoraAgentFactory({
     let agentId;
     let uncertainUntil = 0;
     return {
+      async speak(text) {
+        if (!agentId) throw Error('The voice agent is not running.');
+        await client.agents.speak(
+          { appid: appId, agentId, text, priority: 'INTERRUPT', interruptable: true },
+          authorization(),
+        );
+      },
       async getTranscripts() {
         if (!agentId) return [];
         const history = await client.agents.getHistory({ appid: appId, agentId }, authorization());
@@ -169,14 +176,18 @@ export function createAgoraAgentFactory({
                     ? {
                         asr: {
                           vendor: 'deepgram',
-                          language: 'en-US',
-                          params: { language: 'en-US' },
+                          language: asrLanguage || 'en-US',
+                          params: { language: asrLanguage || 'en-US' },
                         },
                         llm: {
                           system_messages: [
                             {
                               role: 'system',
-                              content: pet ? persona(pet) : seoulGuideInstructions,
+                              content:
+                                (pet ? persona(pet) : seoulGuideInstructions) +
+                                (tools.some((t) => t.function?.name === 'getCurrentWeather')
+                                  ? ' For weather questions always call getCurrentWeather first. Use only its live result. If unavailable, explain the issue and never invent weather. Understand Korean requests such as 날씨 알려줘; answer briefly in English.'
+                                  : ''),
                             },
                           ],
                           max_history: 15,

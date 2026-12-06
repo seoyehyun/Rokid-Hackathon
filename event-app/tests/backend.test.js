@@ -927,3 +927,33 @@ test('Seoul guide starts and stops from the glasses client without a Studio pipe
   await voice.stop();
   assert.equal(stopped, true);
 });
+
+test('spoken rain notices require the session owner, a running agent and bounded text', async () => {
+  const said = [];
+  const { store } = service({
+    createAgent: () => ({
+      async start() {},
+      async stop() {},
+      async speak(text) {
+        said.push(text);
+      },
+    }),
+  });
+  const r = store.createSession('owner');
+  await assert.rejects(
+    store.speak(r.id, 'owner', 'Rain may arrive.'),
+    (e) => e.code === 'AGENT_NOT_RUNNING',
+  );
+  await store.startAgent(r.id, 'owner');
+  await assert.rejects(
+    store.speak(r.id, 'someone-else', 'Rain'),
+    (e) => e.status === 404 || e.status === 403,
+  );
+  await assert.rejects(
+    store.speak(r.id, 'owner', '비'.repeat(180)),
+    (e) => e.code === 'INVALID_SPEECH',
+  );
+  assert.deepEqual(await store.speak(r.id, 'owner', 'It might rain soon.'), { spoken: true });
+  assert.deepEqual(said, ['It might rain soon.']);
+  await store.stopSession(r.id, 'owner');
+});
